@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="/css/desktop-style.css">
   <link rel="stylesheet" href="/css/sidebar.css">
-  <link rel="stylesheet" href="/css/pos-return-queue.css">
+  <link rel="stylesheet" href="/css/pos-return-queue.css?v=20261208-direct-invoice-edit">
   <style>
     .queue-tabs {
       display: flex;
@@ -58,6 +58,21 @@
 
   <main class="approval-page">
     <section class="approval-panel">
+      <section id="directSaleCorrection" class="direct-sale-correction d-none" aria-labelledby="directSaleCorrectionTitle">
+        <div>
+          <h2 id="directSaleCorrectionTitle" class="h6 fw-bold mb-1">Edit Sale Invoice</h2>
+          <p class="small text-muted mb-0">Enter a posted POS invoice number. You do not need to create a return request.</p>
+        </div>
+        <form id="directSaleSearchForm" class="direct-sale-search">
+          <label for="directSaleInvoiceNo" class="visually-hidden">Invoice number</label>
+          <input id="directSaleInvoiceNo" class="form-control" type="text" placeholder="Enter invoice number" required>
+          <button type="submit" class="btn btn-primary" id="loadSaleInvoiceButton">
+            <i class="fas fa-magnifying-glass me-1"></i>Load Invoice
+          </button>
+        </form>
+        <div id="saleLookupStatus" class="small" role="status" aria-live="polite"></div>
+      </section>
+
       <!-- Status Tabs: Pending, Approved/Posted, Rejected -->
       <div class="queue-tabs">
         <button type="button" class="queue-tab-btn active" data-status="Pending Approval" id="tabPending">
@@ -85,10 +100,121 @@
     </section>
   </main>
 
+  <div class="modal fade" id="editSaleModal" tabindex="-1" aria-labelledby="editSaleTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <form class="modal-content" id="editSaleForm">
+        <div class="modal-header text-white" style="background: linear-gradient(110deg, #102d54, #0755a4);">
+          <div>
+            <h2 class="modal-title fs-5" id="editSaleTitle">Correct POS Sale Invoice</h2>
+              <div class="small text-white-50">Invoice number stays fixed. Saving updates stock and ledger; a linked pending return is recalculated.</div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div id="editSaleStatus" class="small mb-3" role="alert" aria-live="polite"></div>
+          <input type="hidden" id="editSaleReturnId">
+          <input type="hidden" id="editSaleSaleId">
+          <div class="row g-3 mb-3">
+            <div class="col-md-3">
+              <label for="editSaleInvoiceNo" class="form-label fw-bold">Invoice #</label>
+              <input id="editSaleInvoiceNo" class="form-control" readonly>
+            </div>
+            <div class="col-md-3">
+              <label for="editSaleDate" class="form-label fw-bold">Invoice date</label>
+              <input id="editSaleDate" type="date" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label for="editSaleCustomer" class="form-label fw-bold">Customer</label>
+              <select id="editSaleCustomer" class="form-select" required></select>
+            </div>
+            <div class="col-md-3">
+              <label for="editSalePayMode" class="form-label fw-bold">Payment method</label>
+              <select id="editSalePayMode" class="form-select">
+                <option value="Cash">Cash</option>
+                <option value="Bank">Card / Bank</option>
+              </select>
+            </div>
+            <div class="col-md-3" id="editSaleCashWrap">
+              <label for="editSaleCashReceived" class="form-label fw-bold">Cash received</label>
+              <input id="editSaleCashReceived" type="number" min="0" step="0.01" class="form-control text-end">
+            </div>
+            <div class="col-md-6">
+              <label for="editSalePaymentReference" class="form-label fw-bold">Card / payment reference</label>
+              <input id="editSalePaymentReference" type="text" maxlength="100" class="form-control">
+            </div>
+            <div class="col-md-3">
+              <label for="editSaleDiscountPercent" class="form-label fw-bold">Discount %</label>
+              <input id="editSaleDiscountPercent" type="number" min="0" max="100" step="0.01" class="form-control">
+            </div>
+            <div class="col-md-3">
+              <label for="editSaleDiscountAmount" class="form-label fw-bold">Flat discount</label>
+              <input id="editSaleDiscountAmount" type="number" min="0" step="0.01" class="form-control">
+            </div>
+            <div class="col-md-3">
+              <label for="editSaleMiscCharges" class="form-label fw-bold">Misc charges</label>
+              <input id="editSaleMiscCharges" type="number" min="0" step="0.01" class="form-control">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-bold">Corrected invoice total</label>
+              <div id="editSaleNetTotal" class="form-control fw-bold text-end bg-light">Rs. 0.00</div>
+            </div>
+            <div class="col-12">
+              <label for="editSaleRemarks" class="form-label fw-bold">Remarks</label>
+              <input id="editSaleRemarks" type="text" class="form-control">
+            </div>
+            <div class="col-12">
+              <label for="editSaleCorrectionRemarks" class="form-label fw-bold">Edit remarks</label>
+              <input id="editSaleCorrectionRemarks" type="text" maxlength="500" class="form-control" placeholder="Reason for correcting this invoice">
+              <div class="form-text">This note will be shown in the Sale List.</div>
+            </div>
+          </div>
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h3 class="h6 fw-bold mb-0">Invoice items</h3>
+            <button type="button" class="btn btn-outline-primary btn-sm" id="addEditSaleLine">
+              <i class="fas fa-plus me-1"></i>Add item
+            </button>
+          </div>
+          <div class="table-responsive border rounded">
+            <table class="table table-sm table-striped align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Item</th>
+                  <th style="width: 130px;">Quantity</th>
+                  <th style="width: 150px;">Unit price</th>
+                  <th style="width: 150px;" class="text-end">Line total</th>
+                  <th style="width: 60px;"></th>
+                </tr>
+              </thead>
+              <tbody id="editSaleLines"></tbody>
+              <tfoot>
+                <tr>
+                  <th colspan="3" class="text-end">Gross subtotal</th>
+                  <th id="editSaleSubtotal" class="text-end">Rs. 0.00</th>
+                  <th></th>
+                </tr>
+                <tr>
+                  <th colspan="3" class="text-end">Change due</th>
+                  <th id="editSaleChange" class="text-end text-success">Rs. 0.00</th>
+                  <th></th>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="saveEditedSale">
+            <i class="fas fa-floppy-disk me-1"></i>Save correction
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/js/pageAccess.js"></script>
   <script src="/js/sidebar.js"></script>
   <script src="/js/desktop-ui.js"></script>
-  <script src="/js/pos-return-queue.js?v=20261113"></script>
+  <script src="/js/pos-return-queue.js?v=20261208-direct-invoice-edit"></script>
 </body>
 </html>

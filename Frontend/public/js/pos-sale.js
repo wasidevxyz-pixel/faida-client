@@ -3,6 +3,8 @@
 
   const state = {
     items: [],
+    itemsLoaded: false,
+    itemsLoading: null,
     filteredItems: [],
     cart: new Map(), // key: itemId, value: { item, quantity }
     cashEdited: false,
@@ -25,12 +27,18 @@
     returnsListTimer: null,
     activeList: null, // null, 'sales', 'returns', or 'categoryReport'
     catReportData: null,
+    reportFilterOptionsLoaded: false,
+    reportFilterOptionsLoading: null,
     passwordModal: null,
     passwordResolver: null,
+    paymentModal: null,
+    paymentResolver: null,
+    heldSalesModal: null,
+    heldSales: [],
+    catReportTimer: null,
     selectedIndex: 0,
     isLookupVisible: true
   };
-
   const byId = (id) => document.getElementById(id);
   const addListener = (target, evt, handler) => {
     const el = typeof target === 'string' ? byId(target) : target;
@@ -38,6 +46,20 @@
   };
   const money = (value) => Number(value || 0).toFixed(2);
   const token = () => localStorage.getItem('token');
+  const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[character]);
+
+  function cashIsBelowDue(received, due) {
+    const receivedAmount = Number(received);
+    if (!Number.isFinite(receivedAmount)) return true;
+    return Math.round((receivedAmount + Number.EPSILON) * 100)
+      < Math.round((Number(due) + Number.EPSILON) * 100);
+  }
 
   function normalizeItem(item) {
     const stockArr = Array.isArray(item.stock) ? item.stock : [];
@@ -78,18 +100,27 @@
   async function loadItems() {
     const badge = byId('catalogCountBadge');
     if (badge) badge.textContent = 'Loading...';
-    try {
-      const result = await apiRequest('/api/v1/wh-items/pos-catalog?limit=1500');
-      state.items = (result.data || [])
-        .filter((item) => item.isActive !== false)
-        .map(normalizeItem);
-      state.activeItemCount = Number(result.totalCount ?? result.count ?? state.items.length);
-      if (badge) badge.textContent = `${state.activeItemCount} active items`;
-      renderLookupGrid();
-    } catch (error) {
-      if (badge) badge.textContent = 'Error loading items';
-      showMessage(error.message, 'error');
-    }
+    if (state.itemsLoading) return state.itemsLoading;
+    state.itemsLoading = apiRequest('/api/v1/wh-items/pos-catalog?limit=1500')
+      .then((result) => {
+        state.items = (result.data || [])
+          .filter((item) => item.isActive !== false)
+          .map(normalizeItem);
+        state.itemsLoaded = true;
+        state.activeItemCount = Number(result.totalCount ?? result.count ?? state.items.length);
+        if (badge) badge.textContent = `${state.activeItemCount} active items`;
+        renderLookupGrid();
+        return true;
+      })
+      .catch((error) => {
+        if (badge) badge.textContent = 'Error loading items';
+        showMessage(error.message, 'error');
+        return false;
+      })
+      .finally(() => {
+        state.itemsLoading = null;
+      });
+    return state.itemsLoading;
   }
 
   function getAvailable(item) {
@@ -317,6 +348,12 @@
   function renderReturnCart() {
     const body = byId('cartRows');
     if (!body) return;
+    const cashError = byId('cashReceivedError');
+    if (cashError) {
+      cashError.textContent = '';
+      cashError.classList.add('d-none');
+    }
+    if (byId('cashReceived')) byId('cashReceived').setAttribute('aria-invalid', 'false');
     body.replaceChildren();
 
     const countDisplay = byId('cartItemCountDisplay');
@@ -466,6 +503,8 @@
         byId('clearCart').disabled = state.directReturnLines.size === 0 || state.submitting;
       }
     }
+    const holdButton = byId('holdSale');
+    if (holdButton) holdButton.disabled = true;
   }
 
   function renderCart() {
@@ -539,16 +578,27 @@
         cashRecInput.value = grandTotal.toFixed(2);
       }
       const tendered = Number(cashRecInput ? cashRecInput.value : 0);
+      const selectedPayMode = byId('erpPayMode')?.value || 'Cash';
+      const cashShortfall = selectedPayMode !== 'Bank' && state.cart.size > 0
+        && cashIsBelowDue(tendered, grandTotal);
+      const cashError = byId('cashReceivedError');
+      if (cashError) {
+        cashError.textContent = cashShortfall ? 'Cash received must be at least the sale amount.' : '';
+        cashError.classList.toggle('d-none', !cashShortfall);
+      }
+      if (cashRecInput) cashRecInput.setAttribute('aria-invalid', String(cashShortfall));
       if (byId('changeDue')) {
-        byId('changeDue').value = money(Math.max(0, tendered - grandTotal));
+        byId('changeDue').value = selectedPayMode === 'Bank' ? '0.00' : money(Math.max(0, tendered - grandTotal));
       }
 
       if (byId('completeSale')) {
-        byId('completeSale').disabled = state.cart.size === 0 || state.submitting || !adjustmentsValid || tendered < grandTotal;
+        byId('completeSale').disabled = state.cart.size === 0 || state.submitting || !adjustmentsValid
+          || cashShortfall;
       }
       if (byId('clearCart')) {
         byId('clearCart').disabled = state.cart.size === 0 || state.submitting;
       }
+      if (byId('holdSale')) byId('holdSale').disabled = state.cart.size === 0 || state.submitting;
     }
 
     function setMode(mode) {
@@ -576,6 +626,8 @@
       if (byId('netSaleLabel')) {
         byId('netSaleLabel').textContent = isReturn ? 'NET REFUND:' : 'NET SALE:';
       }
+      const holdButton = byId('holdSale');
+      if (holdButton) holdButton.classList.toggle('d-none', isReturn);
 
       renderCart();
       renderLookupGrid();
@@ -609,7 +661,61 @@
 
       if (list === 'sales') loadSalesList();
       if (list === 'returns') loadReturnsList();
-      if (list === 'categoryReport') loadCategorySalesReport();
+      if (list === 'categoryReport') {
+        loadReportFilterOptions()
+          .then(loadCategorySalesReport)
+          .catch((error) => {
+            const status = byId('categoryReportStatus');
+            if (status) status.textContent = `Unable to load filter options: ${error.message}`;
+            showMessage(error.message, 'error');
+          });
+      }
+    }
+
+    function populateReportSelect(id, placeholder, rows, getLabel) {
+      const select = byId(id);
+      if (!select) return;
+      const previousValue = select.value;
+      select.replaceChildren();
+      const allOption = document.createElement('option');
+      allOption.value = '';
+      allOption.textContent = placeholder;
+      select.appendChild(allOption);
+      rows.forEach((row) => {
+        if (!row || !row._id) return;
+        const option = document.createElement('option');
+        option.value = String(row._id);
+        option.textContent = getLabel(row);
+        select.appendChild(option);
+      });
+      if ([...select.options].some((option) => option.value === previousValue)) {
+        select.value = previousValue;
+      }
+    }
+
+    async function loadReportFilterOptions() {
+      if (state.reportFilterOptionsLoaded) return;
+      if (state.reportFilterOptionsLoading) return state.reportFilterOptionsLoading;
+      state.reportFilterOptionsLoading = (async () => {
+        const itemsLoaded = state.itemsLoaded || await loadItems();
+        if (!itemsLoaded) throw new Error('The POS item catalog could not be loaded.');
+        const [categoryResult, classResult, supplierResult] = await Promise.all([
+          apiRequest('/api/v1/wh-item-categories'),
+          apiRequest('/api/v1/wh-item-classes'),
+          apiRequest('/api/v1/wh-suppliers')
+        ]);
+        populateReportSelect('catReportItem', 'All items', state.items, (item) => {
+          const code = item.barcode || item.itemsCode;
+          return code ? `${item.name} (${code})` : item.name;
+        });
+        populateReportSelect('catReportCategory', 'All categories', categoryResult.data || [], (category) => category.name);
+        populateReportSelect('catReportClass', 'All classes', classResult.data || [], (itemClass) => itemClass.name);
+        populateReportSelect('catReportSupplier', 'All suppliers', supplierResult.data || [], (supplier) => supplier.supplierName || supplier.name);
+        state.reportFilterOptionsLoaded = true;
+      })().finally(() => {
+        state.reportFilterOptionsLoading = null;
+      });
+      return state.reportFilterOptionsLoading;
     }
 
     async function loadReturnInvoice() {
@@ -633,6 +739,11 @@
         state.returnInvoice = result.data;
         state.returnLines = result.data.items || [];
         state.returnQuantities.clear();
+        state.returnLines.forEach((line) => {
+          if (Number(line.quantityRemaining) > 0) {
+            state.returnQuantities.set(line.item, Number(line.quantityRemaining));
+          }
+        });
 
         const details = byId('returnInvoiceDetails');
         if (details) {
@@ -677,7 +788,7 @@
       const status = byId('salesListStatus');
       const tableBody = byId('salesListRows');
       if (status) status.textContent = 'Loading invoices…';
-      if (tableBody) tableBody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Loading invoices…</td></tr>';
+      if (tableBody) tableBody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">Loading invoices…</td></tr>';
 
       const searchEl = byId('salesListSearch');
       const query = new URLSearchParams({
@@ -696,6 +807,7 @@
         const result = await apiRequest(`/api/v1/wh-sales/pos/list?${query}`);
         const sales = result.data || [];
         const pagination = result.pagination || {};
+        const summary = result.summary || {};
         state.salesListPages = Number(pagination.pages || 0);
         const total = Number(pagination.total || 0);
 
@@ -705,9 +817,17 @@
         }
         if (byId('salesListPrev')) byId('salesListPrev').disabled = state.salesListPage <= 1;
         if (byId('salesListNext')) byId('salesListNext').disabled = state.salesListPage >= state.salesListPages;
+        if (byId('salesListSummary')) {
+          byId('salesListSummary').innerHTML = `
+            <div class="pos-summary-card pos-summary-cash"><span><i class="fas fa-money-bill-wave me-1"></i>Cash Sales</span><strong>Rs. ${money(summary.cashSales)}</strong></div>
+            <div class="pos-summary-card pos-summary-card-payment"><span><i class="fas fa-credit-card me-1"></i>Card Sales</span><strong>Rs. ${money(summary.cardSales)}</strong></div>
+            <div class="pos-summary-card pos-summary-returns"><span><i class="fas fa-rotate-left me-1"></i>Returns</span><strong>Rs. ${money(summary.returnTotal)}</strong></div>
+            <div class="pos-summary-card pos-summary-net"><span><i class="fas fa-scale-balanced me-1"></i>Net After Returns</span><strong>Rs. ${money(summary.netAfterReturns)}</strong></div>
+            <div class="pos-summary-card"><span><i class="fas fa-file-invoice me-1"></i>Invoices</span><strong>${Number(summary.invoiceCount || 0)}</strong></div>`;
+        }
 
         if (!sales.length) {
-          tableBody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">No POS invoices found.</td></tr>';
+          tableBody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">No POS invoices found.</td></tr>';
           return;
         }
 
@@ -716,16 +836,25 @@
           const customer = cust.customerName || cust.name || sale.customerName || 'Walk-in Customer';
           const dateStr = sale.invoiceDate ? new Date(sale.invoiceDate).toLocaleDateString() : '-';
           const creator = sale.createdBy || {};
+          const correctionHistory = Array.isArray(sale.correctionHistory) ? sale.correctionHistory : [];
+          const latestCorrection = correctionHistory[correctionHistory.length - 1];
+          const editDetails = latestCorrection
+            ? `<span class="badge bg-warning text-dark">${correctionHistory.length > 1 ? `Edited (${correctionHistory.length})` : 'Edited'}</span>
+               <div class="small mt-1">${escapeHtml(latestCorrection.remarks || 'No edit remarks')}</div>
+               <small class="text-muted">${escapeHtml(latestCorrection.correctedAt ? new Date(latestCorrection.correctedAt).toLocaleString() : '')}</small>`
+            : '<span class="text-muted">Not edited</span>';
           return `
           <tr>
             <td style="font-weight: 700; font-family: monospace;">${sale.invoiceNo}</td>
             <td>${customer}</td>
             <td>${dateStr}</td>
             <td><span class="badge bg-success">${sale.status || 'Posted'}</span></td>
+            <td><span class="badge ${sale.payMode === 'Bank' ? 'bg-primary' : 'bg-success'}">${sale.payMode === 'Bank' ? 'Card' : 'Cash'}</span></td>
             <td class="text-end" style="font-weight: 700;">Rs. ${money(sale.netTotal)}</td>
             <td>${creator.name || '-'}</td>
             <td style="font-size: 11.5px; color: #555;">${sale.remarks || '-'}</td>
             <td class="text-end">${money(sale.totalReturned)}</td>
+            <td>${editDetails}</td>
             <td class="text-center">
               <a href="/print-invoice?type=wh-sale&id=${encodeURIComponent(sale._id)}&format=thermal" target="_blank" class="erp-btn-sm" style="text-decoration: none; padding: 2px 7px;">
                 <i class="fas fa-print me-1"></i>Print
@@ -736,7 +865,7 @@
         }).join('');
       } catch (error) {
         if (status) status.textContent = 'Failed to load invoices';
-        tableBody.innerHTML = `<tr><td colspan="9" class="text-center text-danger py-4">${error.message}</td></tr>`;
+        tableBody.innerHTML = `<tr><td colspan="11" class="text-center text-danger py-4">${error.message}</td></tr>`;
       }
     }
 
@@ -744,7 +873,7 @@
       const status = byId('returnsListStatus');
       const tableBody = byId('returnsListRows');
       if (status) status.textContent = 'Loading returns…';
-      if (tableBody) tableBody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Loading returns…</td></tr>';
+      if (tableBody) tableBody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">Loading returns…</td></tr>';
 
       const rSearchEl = byId('returnsListSearch');
       const rStatusEl = byId('returnsListStatusFilter');
@@ -765,6 +894,7 @@
         const result = await apiRequest(`/api/v1/wh-sales/pos/returns?${query}`);
         const returns = result.data || [];
         const pagination = result.pagination || {};
+        const summary = result.summary || {};
         state.returnsListPages = Number(pagination.pages || 0);
         const total = Number(pagination.total || 0);
 
@@ -774,9 +904,18 @@
         }
         if (byId('returnsListPrev')) byId('returnsListPrev').disabled = state.returnsListPage <= 1;
         if (byId('returnsListNext')) byId('returnsListNext').disabled = state.returnsListPage >= state.returnsListPages;
+        if (byId('returnsListSummary')) {
+          byId('returnsListSummary').innerHTML = `
+            <div class="pos-summary-card"><span><i class="fas fa-money-bill-wave me-1"></i>Posted Cash Refunds</span><strong>Rs. ${money(summary.cashRefunds)}</strong></div>
+            <div class="pos-summary-card"><span><i class="fas fa-credit-card me-1"></i>Posted Card Refunds</span><strong>Rs. ${money(summary.cardRefunds)}</strong></div>
+            <div class="pos-summary-card"><span><i class="fas fa-money-bill-wave me-1"></i>Pending Cash</span><strong>Rs. ${money(summary.pendingCashRefunds)}</strong></div>
+            <div class="pos-summary-card"><span><i class="fas fa-credit-card me-1"></i>Pending Card</span><strong>Rs. ${money(summary.pendingCardRefunds)}</strong></div>
+            <div class="pos-summary-card"><span><i class="fas fa-circle-check me-1"></i>Total Posted</span><strong>Rs. ${money(summary.postedRefunds)}</strong></div>
+            <div class="pos-summary-card"><span><i class="fas fa-hourglass-half me-1"></i>Total Pending</span><strong>Rs. ${money(summary.pendingRefunds)}</strong></div>`;
+        }
 
         if (!returns.length) {
-          tableBody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">No returns found.</td></tr>';
+          tableBody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No returns found.</td></tr>';
           return;
         }
 
@@ -785,7 +924,7 @@
           const customer = rCust.customerName || rCust.name || 'Walk-in Customer';
           const dateStr = ret.returnDate ? new Date(ret.returnDate).toLocaleDateString() : '-';
           const orig = ret.originalSale || {};
-          const req = ret.requestedBy || {};
+          const req = ret.createdBy || {};
           return `
           <tr>
             <td style="font-weight: 700; font-family: monospace;">${ret.returnNo}</td>
@@ -793,7 +932,8 @@
             <td>${customer}</td>
             <td>${dateStr}</td>
             <td><span class="badge bg-warning text-dark">${ret.status || 'Posted'}</span></td>
-            <td class="text-end" style="font-weight: 700; color: #a04000;">Rs. ${money(ret.refundAmount || ret.totalRefund)}</td>
+            <td><span class="badge ${ret.payMode === 'Bank' ? 'bg-primary' : 'bg-success'}">${ret.payMode === 'Bank' ? 'Card' : 'Cash'}</span></td>
+            <td class="text-end" style="font-weight: 700; color: #a04000;">Rs. ${money(ret.netTotal ?? ret.refundAmount ?? ret.totalRefund)}</td>
             <td>${req.name || '-'}</td>
             <td style="font-size: 11.5px; color: #555;">${ret.remarks || '-'}</td>
             <td class="text-center">
@@ -806,7 +946,7 @@
         }).join('');
       } catch (error) {
         if (status) status.textContent = 'Failed to load returns';
-        tableBody.innerHTML = `<tr><td colspan="9" class="text-center text-danger py-4">${error.message}</td></tr>`;
+        tableBody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-4">${error.message}</td></tr>`;
       }
     }
 
@@ -827,9 +967,20 @@
       if (startDate) query.set('startDate', startDate);
       if (endDate) query.set('endDate', endDate);
       if (showAll) query.set('showAll', 'true');
+      [
+        ['invoice', 'catReportInvoice'],
+        ['user', 'catReportUser'],
+        ['item', 'catReportItem'],
+        ['category', 'catReportCategory'],
+        ['itemClass', 'catReportClass'],
+        ['supplier', 'catReportSupplier']
+      ].forEach(([key, id]) => {
+        const input = byId(id);
+        if (input && input.value.trim()) query.set(key, input.value.trim());
+      });
 
       if (status) status.textContent = 'Generating report…';
-      tableBody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Loading category sales data…</td></tr>';
+      tableBody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Loading category sales data…</td></tr>';
 
       try {
         const result = await apiRequest(`/api/v1/wh-sales/reports/category-net-sales?${query}`);
@@ -856,7 +1007,7 @@
         if (status) status.textContent = `${rows.length} categories | ${data.salesCount || 0} sales | ${data.returnsCount || 0} returns`;
 
         if (!rows.length) {
-          tableBody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">No category sales data found for the selected date range.</td></tr>';
+          tableBody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No category sales data found for the selected filters.</td></tr>';
           updateCatReportTotals({});
           return;
         }
@@ -872,13 +1023,14 @@
             <td style="text-align: right; font-family: monospace;">${money(r.netGstValue)}</td>
             <td style="text-align: right; font-family: monospace; font-weight: 700; color: #003366;">${money(r.netSaleValue)}</td>
             <td style="text-align: right; font-family: monospace;">${money(r.costOfNetSale)}</td>
+            <td style="text-align: right; font-family: monospace; font-weight: 700; color: ${Number(r.profit) >= 0 ? '#18764b' : '#b42318'};">${money(r.profit)}</td>
           </tr>
         `).join('');
 
         updateCatReportTotals(totals);
       } catch (err) {
         if (status) status.textContent = 'Error loading report';
-        tableBody.innerHTML = `<tr><td colspan="9" class="text-center text-danger py-4">${err.message || 'Failed to load report.'}</td></tr>`;
+        tableBody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-4">${err.message || 'Failed to load report.'}</td></tr>`;
         updateCatReportTotals({});
       }
     }
@@ -891,6 +1043,7 @@
       if (byId('catTotalNetGst')) byId('catTotalNetGst').textContent = money(t.netGstValue || 0);
       if (byId('catTotalNetSale')) byId('catTotalNetSale').textContent = money(t.netSaleValue || 0);
       if (byId('catTotalCostOfSale')) byId('catTotalCostOfSale').textContent = money(t.costOfNetSale || 0);
+      if (byId('catTotalProfit')) byId('catTotalProfit').textContent = money(t.profit || 0);
     }
 
     function printCategorySalesReport() {
@@ -918,6 +1071,7 @@
           <td style="text-align: right; border: 1px solid #777; padding: 4px;">${money(r.netGstValue)}</td>
           <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${money(r.netSaleValue)}</td>
           <td style="text-align: right; border: 1px solid #777; padding: 4px;">${money(r.costOfNetSale)}</td>
+          <td style="text-align: right; border: 1px solid #777; padding: 4px; font-weight: bold;">${money(r.profit)}</td>
         </tr>
       `).join('');
 
@@ -977,6 +1131,7 @@
                 <th style="width: 85px;">Net GST Value</th>
                 <th style="width: 100px;">Net Sale Value</th>
                 <th style="width: 100px;">Cost of Net Sale</th>
+                <th style="width: 90px;">Profit</th>
               </tr>
             </thead>
             <tbody>
@@ -993,6 +1148,7 @@
                 <td style="text-align: right;">${money(totals.netGstValue || 0)}</td>
                 <td style="text-align: right;">${money(totals.netSaleValue || 0)}</td>
                 <td style="text-align: right;">${money(totals.costOfNetSale || 0)}</td>
+                <td style="text-align: right;">${money(totals.profit || 0)}</td>
               </tr>
             </tfoot>
           </table>
@@ -1014,7 +1170,7 @@
         return;
       }
 
-      const headers = ['S.No.', 'Item Category', 'Gross Value', 'Discount', 'Sales Value', 'Return Value', 'Net GST Value', 'Net Sale Value', 'Cost of Net Sale'];
+      const headers = ['S.No.', 'Item Category', 'Gross Value', 'Discount', 'Sales Value', 'Return Value', 'Net GST Value', 'Net Sale Value', 'Cost of Net Sale', 'Profit'];
       const csvRows = [headers.join(',')];
 
       data.rows.forEach((r) => {
@@ -1027,7 +1183,8 @@
           r.returnValue.toFixed(2),
           r.netGstValue.toFixed(2),
           r.netSaleValue.toFixed(2),
-          r.costOfNetSale.toFixed(2)
+          r.costOfNetSale.toFixed(2),
+          r.profit.toFixed(2)
         ].join(','));
       });
 
@@ -1041,7 +1198,8 @@
         (totals.returnValue || 0).toFixed(2),
         (totals.netGstValue || 0).toFixed(2),
         (totals.netSaleValue || 0).toFixed(2),
-        (totals.costOfNetSale || 0).toFixed(2)
+        (totals.costOfNetSale || 0).toFixed(2),
+        (totals.profit || 0).toFixed(2)
       ].join(','));
 
       const blob = new Blob([csvRows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
@@ -1066,6 +1224,171 @@
       });
     }
 
+    function updatePaymentChange() {
+      const due = Number(byId('posPaymentDue')?.dataset.amount || 0);
+      const received = Number(byId('posPaymentReceived')?.value);
+      if (byId('posPaymentChange')) {
+        byId('posPaymentChange').textContent = money(Math.max(0, (Number.isFinite(received) ? received : 0) - due));
+      }
+    }
+
+    function requestPOSPayment(due) {
+      return new Promise((resolve) => {
+        const selectedMode = byId('erpPayMode')?.value || 'Cash';
+        const received = Number(byId('cashReceived')?.value);
+        byId('posPaymentDue').dataset.amount = String(due);
+        byId('posPaymentDue').textContent = money(due);
+        byId('posPaymentMode').value = selectedMode === 'Bank' ? 'Bank' : 'Cash';
+        byId('posPaymentReceived').value = money(Number.isFinite(received) ? received : 0);
+        byId('posPaymentReference').value = '';
+        byId('posPaymentError').textContent = '';
+        byId('posPaymentError').classList.add('d-none');
+        const isCard = byId('posPaymentMode').value === 'Bank';
+        byId('posCashTenderFields').classList.toggle('d-none', isCard);
+        byId('posCardReferenceFields').classList.toggle('d-none', !isCard);
+        updatePaymentChange();
+        state.paymentResolver = resolve;
+        state.paymentModal.show();
+      });
+    }
+
+    function saveHeldSales() {
+      localStorage.setItem('hk-pos-held-sales', JSON.stringify(state.heldSales));
+      if (byId('heldSaleCount')) byId('heldSaleCount').textContent = String(state.heldSales.length);
+    }
+
+    function createHeldSaleCard(draft) {
+        const row = document.createElement('div');
+        row.className = 'held-sale-card';
+        const details = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = draft.name;
+        const meta = document.createElement('div');
+        meta.className = 'small text-muted';
+        meta.textContent = `${draft.items.length} lines | ${new Date(draft.heldAt).toLocaleString()} | Rs. ${money(draft.total)}`;
+        details.append(title, meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'held-sale-actions';
+        const resume = document.createElement('button');
+        resume.type = 'button';
+        resume.className = 'btn btn-sm btn-primary';
+        resume.textContent = 'Resume';
+        resume.addEventListener('click', () => resumeHeldSale(draft.id));
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn btn-sm btn-outline-danger';
+        remove.textContent = 'Delete';
+        remove.addEventListener('click', () => deleteHeldSale(draft.id));
+        actions.append(resume, remove);
+        row.append(details, actions);
+        return row;
+    }
+
+    function deleteHeldSale(id) {
+      const remainingHeldSales = state.heldSales.filter((entry) => entry.id !== id);
+      try {
+        localStorage.setItem('hk-pos-held-sales', JSON.stringify(remainingHeldSales));
+      } catch (error) {
+        showMessage(`Could not delete held sale: ${error.message}`, 'error');
+        return;
+      }
+      state.heldSales = remainingHeldSales;
+      if (byId('heldSaleCount')) byId('heldSaleCount').textContent = String(state.heldSales.length);
+      renderHeldSales();
+    }
+
+    function renderHeldSales() {
+      const containers = [byId('heldSalesRows'), byId('heldSalesInlineRows')].filter(Boolean);
+      const panel = byId('heldSalesInlinePanel');
+      if (panel) panel.classList.toggle('d-none', state.heldSales.length === 0);
+      if (byId('heldSalesInlineCount')) byId('heldSalesInlineCount').textContent = String(state.heldSales.length);
+      containers.forEach((container) => {
+        container.replaceChildren();
+        if (!state.heldSales.length) {
+          container.textContent = 'There are no held sales.';
+          return;
+        }
+        state.heldSales.forEach((draft) => container.appendChild(createHeldSaleCard(draft)));
+      });
+    }
+
+    function holdCurrentSale() {
+      if (state.mode !== 'sale' || !state.cart.size || state.submitting) return;
+      const defaultName = byId('erpCustomerName')?.value.trim() || 'Walk-in Customer';
+      const heldAt = new Date();
+      const saleTotals = totals();
+      const draft = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        name: `${defaultName} - ${heldAt.toLocaleTimeString()}`,
+        heldAt: heldAt.toISOString(),
+        total: saleTotals.grandTotal,
+        items: Array.from(state.cart, ([id, line]) => ({ id, quantity: line.quantity })),
+        discountPercent: byId('posDiscountPercent')?.value || '0',
+        discountAmount: byId('posDiscountAmount')?.value || '0',
+        miscCharges: byId('posMiscCharges')?.value || '0',
+        customerName: byId('erpCustomerName')?.value || '',
+        payMode: byId('erpPayMode')?.value || 'Cash',
+        reference: byId('erpRefNo')?.value || '',
+        remarks: byId('erpRemarks')?.value || ''
+      };
+      state.heldSales.unshift(draft);
+      try {
+        saveHeldSales();
+        renderHeldSales();
+        state.cart.clear();
+        state.cashEdited = false;
+        renderCart();
+        renderLookupGrid();
+        showMessage(`Sale held as "${draft.name}".`, 'success');
+      } catch (error) {
+        state.heldSales.shift();
+        showMessage(`Could not save held sale: ${error.message}`, 'error');
+      }
+    }
+
+    async function resumeHeldSale(id) {
+      if (state.cart.size) {
+        showMessage('Hold or clear the current sale before resuming another one.', 'error');
+        return;
+      }
+      if (!state.itemsLoaded && !(await loadItems())) return;
+      const draft = state.heldSales.find((entry) => entry.id === id);
+      if (!draft) return;
+      const restoredLines = [];
+      for (const savedLine of draft.items) {
+        const item = state.items.find((candidate) => String(candidate._id) === String(savedLine.id));
+        if (!item) {
+          showMessage(`Cannot resume "${draft.name}": an item is no longer available in the catalog.`, 'error');
+          return;
+        }
+        restoredLines.push([String(item._id), { item, quantity: Number(savedLine.quantity) }]);
+      }
+      const remainingHeldSales = state.heldSales.filter((entry) => entry.id !== id);
+      try {
+        localStorage.setItem('hk-pos-held-sales', JSON.stringify(remainingHeldSales));
+      } catch (error) {
+        showMessage(`Could not resume held sale: ${error.message}`, 'error');
+        return;
+      }
+      state.cart = new Map(restoredLines);
+      state.cashEdited = false;
+      byId('posDiscountPercent').value = draft.discountPercent;
+      byId('posDiscountAmount').value = draft.discountAmount;
+      byId('posMiscCharges').value = draft.miscCharges;
+      byId('erpCustomerName').value = draft.customerName;
+      byId('erpPayMode').value = draft.payMode;
+      byId('erpRefNo').value = draft.reference;
+      byId('erpRemarks').value = draft.remarks;
+      state.heldSales = remainingHeldSales;
+      if (byId('heldSaleCount')) byId('heldSaleCount').textContent = String(state.heldSales.length);
+      renderHeldSales();
+      state.heldSalesModal.hide();
+      renderCart();
+      renderLookupGrid();
+      showMessage(`Resumed "${draft.name}".`, 'success');
+    }
+
     async function completeSale() {
       if (state.submitting) return;
 
@@ -1080,12 +1403,13 @@
         showMessage('Please verify discount amounts.', 'error');
         return;
       }
-      const cashReceived = Number(byId('cashReceived').value);
-      if (!Number.isFinite(cashReceived) || cashReceived < grandTotal) {
-        showMessage('Cash received must be at least the sale total.', 'error');
+      const paymentMode = byId('erpPayMode')?.value || 'Cash';
+      const cashReceived = Number(byId('cashReceived')?.value);
+      if (paymentMode !== 'Bank' && cashIsBelowDue(cashReceived, grandTotal)) {
+        showMessage('Cash received must be at least the sale amount. Please correct it before posting.', 'error');
+        byId('cashReceived')?.focus();
         return;
       }
-
       state.submitting = true;
       renderCart();
       let password = '';
@@ -1094,13 +1418,20 @@
         if (!password) {
           return;
         }
+        const payment = await requestPOSPayment(grandTotal);
+        if (!payment) return;
+        if (byId('erpPayMode')) byId('erpPayMode').value = payment.payMode;
+        if (byId('cashReceived')) byId('cashReceived').value = money(payment.cashReceived);
+        if (byId('changeDue')) byId('changeDue').value = money(payment.changeAmount);
         showMessage('Posting sale and deducting warehouse stock…');
         const result = await apiRequest('/api/v1/wh-sales/pos', {
           method: 'POST',
           body: JSON.stringify({
             password,
             items: Array.from(state.cart, ([item, line]) => ({ item, quantity: line.quantity })),
-            cashReceived,
+            payMode: payment.payMode,
+            paymentReference: payment.paymentReference,
+            cashReceived: payment.cashReceived,
             globalDiscountPercent: saleTotals.discountPercent,
             globalDiscountAmount: saleTotals.flatDiscount,
             miscCharges: saleTotals.miscCharges
@@ -1151,6 +1482,11 @@
     async function completeReturn() {
       if (state.submitting) return;
       const isDirect = !state.returnInvoice;
+      const payMode = byId('erpPayMode')?.value || 'Cash';
+      if (!['Cash', 'Bank'].includes(payMode)) {
+        showMessage('Choose Cash or Card / Bank as the return payment method.', 'error');
+        return;
+      }
 
       let itemsPayload = [];
       let originalSaleId = null;
@@ -1193,22 +1529,25 @@
             originalSaleId,
             password,
             items: itemsPayload,
+            payMode,
+            paymentReference: byId('erpRefNo')?.value.trim() || '',
             remarks: isDirect ? 'Direct POS return without invoice' : undefined
           })
         });
         password = '';
         const saleReturn = result.data;
 
-        // Update local items stock (return adds stock back)
-        itemsPayload.forEach(({ item, quantity }) => {
-          const catalogItem = state.items.find((ci) => String(ci._id) === String(item));
-          if (catalogItem) {
-            catalogItem.stockQty = Number(catalogItem.stockQty || 0) + quantity;
-            if (catalogItem.stock && catalogItem.stock.length && catalogItem.stock[0]) {
-              catalogItem.stock[0].quantity = catalogItem.stockQty;
+        if (saleReturn.status === 'Posted') {
+          itemsPayload.forEach(({ item, quantity }) => {
+            const catalogItem = state.items.find((ci) => String(ci._id) === String(item));
+            if (catalogItem) {
+              catalogItem.stockQty = Number(catalogItem.stockQty || 0) + quantity;
+              if (catalogItem.stock && catalogItem.stock.length && catalogItem.stock[0]) {
+                catalogItem.stock[0].quantity = catalogItem.stockQty;
+              }
             }
-          }
-        });
+          });
+        }
 
         state.directReturnLines.clear();
         state.returnQuantities.clear();
@@ -1230,7 +1569,7 @@
         renderCart();
         renderLookupGrid();
 
-        if (saleReturn && saleReturn._id) {
+        if (saleReturn && saleReturn._id && saleReturn.status === 'Posted') {
           const printUrl = `/print-invoice?type=wh-sale-return&id=${encodeURIComponent(saleReturn._id)}&format=thermal&autoprint=1`;
           state.lastPrintUrl = printUrl;
           byId('printLastSale').href = printUrl;
@@ -1238,7 +1577,12 @@
           window.open(printUrl, '_blank');
         }
 
-        showMessage(`Return ${saleReturn.returnNo} posted successfully! Printing receipt…`, 'success');
+        showMessage(
+          saleReturn.status === 'Posted'
+            ? `Return ${saleReturn.returnNo} posted successfully.`
+            : `Return ${saleReturn.returnNo} submitted for approval. Stock and refund will update after approval.`,
+          'success'
+        );
       } catch (error) {
         showMessage(error.message, 'error');
       } finally {
@@ -1249,6 +1593,13 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      try {
+        const savedHeldSales = JSON.parse(localStorage.getItem('hk-pos-held-sales') || '[]');
+        state.heldSales = Array.isArray(savedHeldSales) ? savedHeldSales : [];
+      } catch (error) {
+        showMessage(`Could not load held sales: ${error.message}`, 'error');
+      }
+
       // Password Modal setup
       const passwordModalElement = byId('posPasswordModal');
       if (passwordModalElement) {
@@ -1303,6 +1654,70 @@
           });
         }
 
+      const paymentModalElement = byId('posPaymentModal');
+      if (paymentModalElement) {
+        state.paymentModal = bootstrap.Modal.getOrCreateInstance(paymentModalElement, {
+          backdrop: 'static',
+          keyboard: false
+        });
+        paymentModalElement.addEventListener('shown.bs.modal', () => {
+          if (byId('posPaymentMode').value === 'Cash') {
+            byId('posPaymentReceived').focus();
+          }
+        });
+        paymentModalElement.addEventListener('hidden.bs.modal', () => {
+          if (state.paymentResolver) {
+            state.paymentResolver(null);
+            state.paymentResolver = null;
+          }
+        });
+        addListener('posPaymentMode', 'change', () => {
+          const isCard = byId('posPaymentMode').value === 'Bank';
+          byId('posCashTenderFields').classList.toggle('d-none', isCard);
+          byId('posCardReferenceFields').classList.toggle('d-none', !isCard);
+          updatePaymentChange();
+        });
+        addListener('posPaymentReceived', 'input', updatePaymentChange);
+        addListener('posPaymentReceived', 'change', updatePaymentChange);
+        const paymentForm = byId('posPaymentForm');
+        const handlePaymentSubmit = (event) => {
+          event.preventDefault();
+          const payMode = byId('posPaymentMode').value;
+          const due = Number(byId('posPaymentDue').textContent || 0);
+          const received = payMode === 'Cash' ? Number(byId('posPaymentReceived').value) : 0;
+          const error = byId('posPaymentError');
+          if (payMode === 'Cash' && cashIsBelowDue(received, due)) {
+            error.textContent = 'Cash received must be at least the amount due.';
+            error.classList.remove('d-none');
+            byId('posPaymentReceived').focus();
+            return;
+          }
+          if (!state.paymentResolver) return;
+          const resolvePayment = state.paymentResolver;
+          state.paymentResolver = null;
+          resolvePayment({
+            payMode,
+            cashReceived: received,
+            changeAmount: payMode === 'Cash' ? Math.max(0, received - due) : 0,
+            paymentReference: byId('posPaymentReference').value.trim()
+          });
+          state.paymentModal.hide();
+        };
+        paymentForm.addEventListener('submit', handlePaymentSubmit);
+        paymentForm.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter' || event.defaultPrevented) return;
+          if (event.target instanceof Element && event.target.closest('button')) return;
+          handlePaymentSubmit(event);
+        });
+      }
+
+      const heldSalesModalElement = byId('heldSalesModal');
+      if (heldSalesModalElement) {
+        state.heldSalesModal = bootstrap.Modal.getOrCreateInstance(heldSalesModalElement);
+      }
+      if (byId('heldSaleCount')) byId('heldSaleCount').textContent = String(state.heldSales.length);
+      renderHeldSales();
+
     // Read cashier info
     let user = {};
         try {
@@ -1345,6 +1760,15 @@
                 addListener('catReportShowAll', 'change', loadCategorySalesReport);
                 addListener('catReportStartDate', 'change', loadCategorySalesReport);
                 addListener('catReportEndDate', 'change', loadCategorySalesReport);
+                ['catReportInvoice', 'catReportUser'].forEach((id) => {
+                  addListener(id, 'input', () => {
+                    clearTimeout(state.catReportTimer);
+                    state.catReportTimer = setTimeout(loadCategorySalesReport, 400);
+                  });
+                });
+                ['catReportItem', 'catReportCategory', 'catReportClass', 'catReportSupplier'].forEach((id) => {
+                  addListener(id, 'change', loadCategorySalesReport);
+                });
 
                 // Initialize default report dates
                 const todayIso = new Date().toISOString().split('T')[0];
@@ -1352,6 +1776,10 @@
                 if (crStartEl && !crStartEl.value) crStartEl.value = todayIso;
                 const crEndEl = byId('catReportEndDate');
                 if (crEndEl && !crEndEl.value) crEndEl.value = todayIso;
+                ['salesListStartDate', 'salesListEndDate', 'returnsListStartDate', 'returnsListEndDate'].forEach((id) => {
+                  const dateInput = byId(id);
+                  if (dateInput && !dateInput.value) dateInput.value = todayIso;
+                });
 
                 // Return invoice lookup
                   addListener('loadReturnInvoice', 'click', loadReturnInvoice);
@@ -1526,6 +1954,11 @@
                                   // Complete Sale button
                                   const completeBtn = byId('completeSale');
                                   if (completeBtn) completeBtn.addEventListener('click', completeSale);
+                                  addListener('holdSale', 'click', holdCurrentSale);
+                                  addListener('showHeldSales', 'click', () => {
+                                    renderHeldSales();
+                                    state.heldSalesModal.show();
+                                  });
 
                                   // Clear Cart button
                                   const clearBtn = byId('clearCart');
@@ -1566,7 +1999,12 @@
                                       state.cashEdited = true;
                                       renderCart();
                                     });
+                                    byId('cashReceived').addEventListener('change', () => {
+                                      state.cashEdited = true;
+                                      renderCart();
+                                    });
                                   }
+                                  addListener('erpPayMode', 'change', renderCart);
                                   ['posDiscountPercent', 'posDiscountAmount', 'posMiscCharges'].forEach((id) => {
                                     const input = byId(id);
                                     if (input) input.addEventListener('input', renderCart);
@@ -1576,8 +2014,29 @@
                                   // [Alt + S] or [F2] -> Save / Post & Print Sale
                                   // [Alt + A] or [F4] -> Jump to item search & write
                                   window.addEventListener('keydown', (e) => {
+                                    if (e.key === 'Enter' && state.mode === 'return') {
+                                      const target = e.target instanceof Element ? e.target : null;
+                                      if (target?.closest('#returnInvoiceNumber, #itemSearch, .modal, button, a, textarea')) return;
+                                      e.preventDefault();
+                                      completeReturn();
+                                      return;
+                                    }
+
+                                    if (e.altKey && (e.key === 'r' || e.key === 'R')) {
+                                      e.preventDefault();
+                                      setListView(null);
+                                      setMode(state.mode === 'return' ? 'sale' : 'return');
+                                      return;
+                                    }
+
                                     // Check Alt+S or Alt+s
                                     if (e.altKey && (e.key === 's' || e.key === 'S')) {
+                                      e.preventDefault();
+                                      completeSale();
+                                      return;
+                                    }
+
+                                    if (e.altKey && (e.key === 'p' || e.key === 'P')) {
                                       e.preventDefault();
                                       completeSale();
                                       return;
@@ -1614,6 +2073,7 @@
                                   });
 
                                   // Initial load
+                                  setMode('sale');
                                   renderCart();
                                   loadItems();
                                   if (itemSearch) itemSearch.focus();

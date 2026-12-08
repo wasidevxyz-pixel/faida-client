@@ -175,6 +175,11 @@ const whSaleReturnSchema = new mongoose.Schema({
         enum: ['Cash', 'Bank', 'Credit'],
         default: 'Credit'
     },
+    paymentReference: {
+        type: String,
+        trim: true,
+        maxlength: 100
+    },
     printSize: {
         type: String,
         default: 'A4'

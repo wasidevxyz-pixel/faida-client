@@ -79,6 +79,17 @@
             margin-bottom: 3px;
         }
 
+        .format-thermal .thermal-logo {
+            display: block;
+            width: auto;
+            max-width: 100%;
+            height: auto;
+            max-height: 14mm;
+            object-fit: contain;
+            object-position: center;
+            margin: 0 auto 3px;
+        }
+
         .format-thermal .thermal-company-name {
             font-size: 16px;
             font-weight: 900;
@@ -603,13 +614,24 @@
 
         function renderInvoice(doc, type, title, company, activeFormat) {
             const isThermal = (activeFormat === 'thermal') || (document.getElementById('formatSelect').value === 'thermal');
+            const useSaleThermalBranding = ['sale', 'wh-sale', 'sale-return', 'wh-sale-return', 'cash-sale'].includes(type);
+            const thermalLogo = useSaleThermalBranding
+                ? '/img/hk-cosmetics-thermal.svg?v=20261208-hk-cosmetics-ug-beauty-symbol'
+                : company.logo;
+            const thermalLogoAlt = useSaleThermalBranding ? 'HK Cosmetics & UG logo' : 'Company logo';
+            const thermalCompanyName = useSaleThermalBranding ? '' : (company.companyName || 'BAS POS Store');
             const docNo = doc.invoiceNumber || doc.invoiceNo || doc.returnInvoiceNo || doc.returnNo || doc.paymentNo || doc.receiptNo || doc.voucherNo || doc.expenseNo || 'N/A';
             const docDate = new Date(doc.date || doc.invoiceDate || doc.createdAt).toLocaleDateString('en-GB');
             const docTime = new Date(doc.date || doc.invoiceDate || doc.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
             let party = doc.customer || doc.customerId || doc.party || doc.supplier || doc.supplierId || {};
             const partyName = party.name || party.customerName || 'Walk-in Customer';
-            const createdBy = doc.createdBy?.name || 'System';
+            const creator = doc.createdBy || {};
+            const creatorName = String(creator.name || '').trim();
+            const creatorLogin = String(creator.email || '').trim().split('@')[0];
+            const createdBy = /^administrator$/i.test(creatorName)
+                ? (creatorLogin || (creator.role === 'admin' ? 'admin' : creatorName))
+                : (creatorName || creatorLogin || (creator.role === 'admin' ? 'admin' : 'System'));
             const payMode = doc.paymentMode || doc.payMode || doc.returnMode || 'CASH';
 
             let items = doc.items || [];
@@ -664,8 +686,8 @@
 
                 html = `
                     <div class="thermal-header">
-                        ${company.logo ? `<div class="mb-1"><img src="${company.logo}" style="max-height: 48px; max-width: 100%; object-fit: contain;" alt="Logo"></div>` : ''}
-                        <div class="thermal-company-name">${company.companyName || 'BAS POS Store'}</div>
+                        ${thermalLogo ? `<img src="${thermalLogo}" class="thermal-logo" alt="${thermalLogoAlt}">` : ''}
+                        ${thermalCompanyName ? `<div class="thermal-company-name">${thermalCompanyName}</div>` : ''}
                         <div class="thermal-meta">
                             ${company.address ? `<div>${company.address}</div>` : ''}
                             ${company.phone ? `<div>Phone: ${company.phone}</div>` : ''}

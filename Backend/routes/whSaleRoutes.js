@@ -12,6 +12,8 @@ const {
     getWHPOSReturns,
     getWHPOSReturnInvoice,
     createWHPOSReturn,
+    getWHPOSCorrectionSale,
+    editPendingWHPOSReturnSale,
     getWHPOSReturnQueue,
     reviewWHPOSReturn,
     getWHCategorySalesReport
@@ -29,8 +31,11 @@ router.get('/pos/returns', protect, authorize('wh_pos_sale', 'wh_sale_return'), 
 router.post('/pos', protect, authorize('wh_pos_sale'), createWHPOSSale);
 router.get('/pos-return/invoice/:invoiceNo', protect, authorize('wh_pos_sale'), getWHPOSReturnInvoice);
 router.post('/pos-return', protect, authorize('wh_pos_sale'), createWHPOSReturn);
-router.get('/pos-return-queue', protect, authorize('wh_pos_return_approve'), getWHPOSReturnQueue);
-router.post('/pos-return-queue/:id/:action', protect, authorize('wh_pos_return_approve'), reviewWHPOSReturn);
+router.get('/pos-return-queue', protect, authorize('admin', 'administrator', 'superadmin', 'wh_pos_return_approve'), getWHPOSReturnQueue);
+router.get('/pos-return-queue/sale/:invoiceNo', protect, authorize('admin', 'administrator', 'superadmin'), getWHPOSCorrectionSale);
+router.put('/pos-return-queue/sale/:saleId', protect, authorize('admin', 'administrator', 'superadmin'), editPendingWHPOSReturnSale);
+router.put('/pos-return-queue/:returnId/sale', protect, authorize('admin', 'administrator', 'superadmin'), editPendingWHPOSReturnSale);
+router.post('/pos-return-queue/:id/:action', protect, authorize('admin', 'administrator', 'superadmin', 'wh_pos_return_approve'), reviewWHPOSReturn);
 router.get('/reports/category-net-sales', protect, authorize('wh_pos_sale', 'wh_sale', 'view_reports', 'admin'), getWHCategorySalesReport);
 
 router.route('/:id')

@@ -57,6 +57,12 @@ const ClosingSheetSchema = new mongoose.Schema({
         data: { type: mongoose.Schema.Types.Mixed }
     },
 
+    sectionRevisions: {
+        departmentOpening: { type: Number, default: 0 },
+        closing01: { type: Number, default: 0 },
+        closing02: { type: Number, default: 0 }
+    },
+
     createdAt: { type: Date, default: Date.now }
 });
 

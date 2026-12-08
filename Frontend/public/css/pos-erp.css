@@ -481,6 +481,91 @@ body.pos-erp-body:not(.sidebar-mini):not(.sidebar-full) {
   gap: 4px;
 }
 
+.erp-cash-input-wrap {
+  min-width: 0;
+}
+
+.cash-received-error:not(.d-none) {
+  display: block;
+  margin-top: 3px;
+  color: #a32121;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+#cashReceived[aria-invalid="true"] {
+  border-color: #c62828;
+  box-shadow: 0 0 0 2px rgba(198, 40, 40, 0.15);
+}
+
+.pos-footer-nav {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px;
+  padding: 9px 12px;
+  border-top: 1px solid #8da7c3;
+  background: linear-gradient(180deg, #f8fbff 0%, #dce8f5 100%);
+  box-shadow: 0 -3px 12px rgba(12, 42, 75, 0.18);
+}
+
+.pos-nav-button {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+  box-shadow: 0 2px 5px rgba(10, 35, 60, 0.2);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.pos-nav-button:hover,
+.pos-nav-button.active {
+  filter: brightness(0.88);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 9px rgba(10, 35, 60, 0.28);
+}
+
+.pos-nav-button.active {
+  outline: 2px solid rgba(255, 255, 255, 0.8);
+  outline-offset: -4px;
+}
+
+.pos-nav-sale {
+  background: linear-gradient(135deg, #1976c9, #06457f);
+  border-color: #063e70;
+}
+
+.pos-nav-return {
+  background: linear-gradient(135deg, #e45757, #a51f2b);
+  border-color: #8e1722;
+}
+
+.pos-nav-sales-list {
+  background: linear-gradient(135deg, #4786c6, #24558e);
+  border-color: #1d4a7e;
+}
+
+.pos-nav-returns-list {
+  background: linear-gradient(135deg, #e88636, #aa4d14);
+  border-color: #943f0e;
+}
+
+.pos-nav-reports {
+  background: linear-gradient(135deg, #35a66b, #17653e);
+  border-color: #145a37;
+}
+
 /* Category Wise Net Sales Report */
 .category-report-sheet {
   background: #ffffff;
@@ -515,3 +600,118 @@ body.pos-erp-body:not(.sidebar-mini):not(.sidebar-full) {
   color: #002b5c;
 }
 
+.pos-list-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pos-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border: 1px solid #c5d6e8;
+  border-radius: 7px;
+  background: #edf5ff;
+  color: #214367;
+  font-size: 11px;
+}
+
+.pos-summary-card strong {
+  color: #073f7a;
+  font-size: 15px;
+}
+
+.pos-summary-card.pos-summary-cash {
+  border-color: #9dc9ad;
+  background: linear-gradient(135deg, #edfff2, #d6f5df);
+}
+
+.pos-summary-card.pos-summary-card-payment {
+  border-color: #9ebde0;
+  background: linear-gradient(135deg, #eef6ff, #dceaff);
+}
+
+.pos-summary-card.pos-summary-returns {
+  border-color: #e8c18d;
+  background: linear-gradient(135deg, #fff8e9, #ffedc8);
+}
+
+.pos-summary-card.pos-summary-net {
+  border-color: #91b9d8;
+  background: linear-gradient(135deg, #eefaff, #d8f1fb);
+}
+
+.pos-return-summary .pos-summary-card {
+  border-color: #ebcfb7;
+  background: #fff6ee;
+}
+
+.pos-return-summary .pos-summary-card strong {
+  color: #8a3d08;
+}
+
+.held-sales-inline-panel {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid #a9c5e0;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #f8fbff, #eaf3ff);
+}
+
+.held-sales-inline-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: #123f70;
+  font-weight: 800;
+}
+
+.held-sales-inline-rows {
+  display: grid;
+  gap: 7px;
+}
+
+.held-sale-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid #d5e0ed;
+  border-radius: 7px;
+  background: #fff;
+}
+
+.held-sale-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.pos-report-select {
+  width: 165px;
+  min-height: 34px;
+}
+
+@media (max-width: 640px) {
+  .held-sale-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pos-footer-nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 7px;
+  }
+
+  .pos-nav-button {
+    min-height: 44px;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+  }
+}

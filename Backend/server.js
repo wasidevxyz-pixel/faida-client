@@ -442,7 +442,7 @@ app.use('/EXPORT', express.static(path.join(__dirname, '../EXPORT')));
 // ... [skipping db connection] ...
 
 // Database connection
-mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/FAIDA-CLIENT')
+mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/HK-COSMETICS')
   .then(async () => {
     console.log('Connected to MongoDB');
     await aiProviderManager.ensureDefaults();

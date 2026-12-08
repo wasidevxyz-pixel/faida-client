@@ -618,34 +618,126 @@ exports.getDepartmentDetails = async (req, res) => {
 // @access  Private
 exports.saveClosingSheet = async (req, res) => {
     try {
-        const { date, branch, departmentOpening, closing01 } = req.body;
+        const { date, branch } = req.body;
+        const sections = ['departmentOpening', 'closing01', 'closing02']
+            .filter(section => Object.prototype.hasOwnProperty.call(req.body, section));
 
+        if (!date || !branch || !sections.length) {
+            return res.status(400).json({
+                success: false,
+                message: 'Date, branch, and at least one closing sheet section are required'
+            });
+        }
+
+        const parsedDate = new Date(date);
+        if (Number.isNaN(parsedDate.getTime())) {
+            return res.status(400).json({ success: false, message: 'A valid date is required' });
+        }
         const start = new Date(date);
         start.setHours(0, 0, 0, 0);
         const end = new Date(date);
         end.setHours(23, 59, 59, 999);
 
-        let sheet = await ClosingSheet.findOne({
+        const sheetFilter = {
             date: { $gte: start, $lte: end },
             branch
-        });
+        };
+        const hasRevisionCheck = Object.prototype.hasOwnProperty.call(req.body, 'sectionRevisions');
+        const expectedRevisions = {};
 
-        if (sheet) {
-            // Update existing
-            if (departmentOpening) sheet.departmentOpening = departmentOpening;
-            if (closing01) sheet.closing01 = closing01;
-            if (req.body.closing02) sheet.closing02 = req.body.closing02;
-            // Add other tabs here as they implemented
-            await sheet.save();
-        } else {
-            // Create new
-            sheet = await ClosingSheet.create(req.body);
+        if (hasRevisionCheck) {
+            const revisions = req.body.sectionRevisions;
+            if (!revisions || typeof revisions !== 'object' || Array.isArray(revisions)) {
+                return res.status(400).json({ success: false, message: 'Invalid section revisions' });
+            }
+
+            for (const section of sections) {
+                const revision = revisions[section];
+                if (!Number.isInteger(revision) || revision < 0) {
+                    return res.status(400).json({
+                        success: false,
+                        message: `A valid revision is required for ${section}`
+                    });
+                }
+                expectedRevisions[section] = revision;
+            }
+        }
+
+        const updateFilter = { ...sheetFilter };
+        if (hasRevisionCheck) {
+            updateFilter.$and = sections.map(section => {
+                const path = `sectionRevisions.${section}`;
+                const revision = expectedRevisions[section];
+                return revision === 0
+                    ? { $or: [{ [path]: 0 }, { [path]: { $exists: false } }] }
+                    : { [path]: revision };
+            });
+        }
+
+        const sectionUpdates = sections.flatMap(section => {
+            if (section === 'closing01' && req.body.closing01 && typeof req.body.closing01 === 'object' && !Array.isArray(req.body.closing01)) {
+                return Object.entries(req.body.closing01).map(([field, value]) => [`closing01.${field}`, value]);
+            }
+            return [[section, req.body[section]]];
+        });
+        const update = {
+            $set: Object.fromEntries(sectionUpdates),
+            $inc: Object.fromEntries(sections.map(section => [`sectionRevisions.${section}`, 1]))
+        };
+        const updateOptions = { returnDocument: 'after', runValidators: true };
+        let sheet = await ClosingSheet.findOneAndUpdate(updateFilter, update, updateOptions);
+
+        if (!sheet) {
+            const existingSheet = await ClosingSheet.exists(sheetFilter);
+            if (existingSheet && hasRevisionCheck) {
+                return res.status(409).json({
+                    success: false,
+                    message: 'This closing sheet section was updated by another user. Reload the sheet before saving again.'
+                });
+            }
+
+            if (existingSheet) {
+                sheet = await ClosingSheet.findOneAndUpdate(sheetFilter, update, updateOptions);
+            } else {
+                if (hasRevisionCheck && sections.some(section => expectedRevisions[section] > 0)) {
+                    return res.status(409).json({
+                        success: false,
+                        message: 'This closing sheet was removed or changed. Reload the sheet before saving again.'
+                    });
+                }
+
+                const initialRevisions = {
+                    departmentOpening: 0,
+                    closing01: 0,
+                    closing02: 0
+                };
+                sections.forEach(section => { initialRevisions[section] = 1; });
+
+                try {
+                    sheet = await ClosingSheet.create({
+                        date: start,
+                        branch,
+                        ...Object.fromEntries(sections.map(section => [section, req.body[section]])),
+                        sectionRevisions: initialRevisions
+                    });
+                } catch (err) {
+                    if (err.code !== 11000) throw err;
+                    sheet = await ClosingSheet.findOneAndUpdate(updateFilter, update, updateOptions);
+                }
+            }
+        }
+
+        if (!sheet) {
+            return res.status(409).json({
+                success: false,
+                message: 'This closing sheet section was updated by another user. Reload the sheet before saving again.'
+            });
         }
 
         res.status(200).json({ success: true, data: sheet });
     } catch (err) {
         console.error('Save Sheet Error:', err);
-        res.status(400).json({ success: false, message: err.message });
+        res.status(500).json({ success: false, message: err.message });
     }
 };
 

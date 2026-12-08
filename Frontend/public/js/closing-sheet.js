@@ -1142,7 +1142,7 @@ c02Inputs.forEach(id => {
 });
 
 
-async function saveSheet(customSuccessMsg = null) {
+async function saveSheet(customSuccessMsg = null, requestedSections = null) {
     const branch = document.getElementById('branch').value;
     const date = document.getElementById('date').value;
 
@@ -1171,16 +1171,24 @@ async function saveSheet(customSuccessMsg = null) {
         counterCashTotal: parseFloat(document.getElementById('counterCashTotal').value) || 0,
         percentageCashTotal: parseFloat(document.getElementById('percentageCashTotal').value) || 0,
         totalClosing02: parseFloat(document.getElementById('totalClosing02').value) || 0,
+        totalClosing01: parseFloat(document.getElementById('totalClosing01').textContent) || 0,
+        grandTotal: parseFloat(document.getElementById('grandTotal').textContent) || 0,
         departments: closing01Depts,
-        // calculated totals can be saved or recalc on server
     };
 
-    const payload = {
-        branch,
-        date,
-        departmentOpening,
-        closing01
-    };
+    const activePane = document.querySelector('.tab-pane.active');
+    const activeSection = {
+        'dept-opening': 'departmentOpening',
+        closing01: 'closing01',
+        closing02: 'closing02'
+    }[activePane?.id];
+    const sections = requestedSections || (activeSection ? [activeSection] : [
+        'departmentOpening',
+        'closing01',
+        'closing02'
+    ]);
+    const sectionData = { departmentOpening, closing01 };
+    const payload = { branch, date };
 
     // Add Closing 02 Data
     // 1. Ensure the currently active department is saved to state
@@ -1205,7 +1213,14 @@ async function saveSheet(customSuccessMsg = null) {
             }
         });
     }
-    payload.closing02 = { data: closing02State };
+    sectionData.closing02 = { data: closing02State };
+    sections.forEach(section => {
+        payload[section] = sectionData[section];
+    });
+    payload.sectionRevisions = {};
+    sections.forEach(section => {
+        payload.sectionRevisions[section] = Number(currentSheetData.sectionRevisions?.[section]) || 0;
+    });
 
     try {
         const token = localStorage.getItem('token');
@@ -1230,6 +1245,9 @@ async function saveSheet(customSuccessMsg = null) {
         }
 
         if (data.success) {
+            if (data.data?.sectionRevisions) {
+                currentSheetData.sectionRevisions = data.data.sectionRevisions;
+            }
             showNotification(customSuccessMsg || 'Saved successfully');
         } else {
             console.error('Save Error Data:', data);
@@ -2166,7 +2184,7 @@ async function saveDepartmentSalesModal() {
     // 5. Auto Save to Database (User Request)
     // Wait for DOM to settle
     await new Promise(r => setTimeout(r, 100));
-    await saveSheet('Warehouse Sale Saved Successfully!');
+    await saveSheet('Warehouse Sale Saved Successfully!', ['closing02']);
 }
 
 function showNotification(message, isError = false) {

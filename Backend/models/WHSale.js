@@ -170,6 +170,11 @@ const whSaleSchema = new mongoose.Schema({
         enum: ['Cash', 'Bank', 'Credit'],
         default: 'Credit'
     },
+    paymentReference: {
+        type: String,
+        trim: true,
+        maxlength: 100
+    },
     printSize: {
         type: String,
         default: 'A4'
@@ -183,7 +188,22 @@ const whSaleSchema = new mongoose.Schema({
     createdBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User'
-    }
+    },
+    correctionHistory: [{
+        correctedAt: {
+            type: Date,
+            default: Date.now
+        },
+        correctedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User'
+        },
+        remarks: {
+            type: String,
+            trim: true,
+            maxlength: 500
+        }
+    }]
 }, {
     timestamps: true
 });

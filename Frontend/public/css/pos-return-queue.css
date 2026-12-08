@@ -54,6 +54,33 @@ body {
   color: #b42318;
 }
 
+.direct-sale-correction {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(280px, 480px);
+  gap: 8px 18px;
+  align-items: center;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid #b8d2ef;
+  border-left: 4px solid #0755a4;
+  border-radius: 9px;
+  background: #f3f8ff;
+}
+
+.direct-sale-search {
+  display: flex;
+  gap: 8px;
+}
+
+#saleLookupStatus {
+  grid-column: 1 / -1;
+  color: #526174;
+}
+
+#saleLookupStatus.error {
+  color: #b42318;
+}
+
 .approval-list {
   display: grid;
   gap: 12px;
@@ -120,6 +147,15 @@ body {
   gap: 8px;
 }
 
+#editSaleLines input,
+#editSaleLines select {
+  min-width: 90px;
+}
+
+#editSaleStatus:empty {
+  display: none;
+}
+
 @media (max-width: 600px) {
   .approval-topbar {
     padding: 10px;
@@ -132,6 +168,14 @@ body {
   .approval-panel,
   .approval-card {
     padding: 12px;
+  }
+
+  .direct-sale-correction {
+    grid-template-columns: 1fr;
+  }
+
+  .direct-sale-search {
+    flex-direction: column;
   }
 
   .approval-card-heading,

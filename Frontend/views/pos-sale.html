@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="/css/sidebar.css">
-  <link rel="stylesheet" href="/css/pos-erp.css?v=20261112-classic">
+  <link rel="stylesheet" href="/css/pos-erp.css?v=20261208-footer-nav">
 </head>
 
 <body class="pos-erp-body">
@@ -29,13 +29,6 @@
         <span style="font-size: 12px; margin-right: 8px;">
           <i class="fas fa-user-circle me-1"></i><strong id="cashierName">Cashier</strong>
         </span>
-        <button type="button" class="erp-btn-sm active" id="saleModeButton">Sale</button>
-        <button type="button" class="erp-btn-sm" id="returnModeButton">Return</button>
-        <button type="button" class="erp-btn-sm" id="salesListButton"><i class="fas fa-list me-1"></i>Invoices</button>
-        <button type="button" class="erp-btn-sm" id="returnsListButton"><i
-            class="fas fa-rotate-left me-1"></i>Returns</button>
-        <button type="button" class="erp-btn-sm" id="categoryReportButton"><i
-            class="fas fa-chart-line me-1"></i>Report</button>
         <a class="erp-btn-danger-sm logout-btn" href="#" style="text-decoration: none;"><i
             class="fas fa-power-off me-1"></i>Exit</a>
       </div>
@@ -96,11 +89,10 @@
                     id="erpPickCustomer">...</button>
                 </div>
 
-                <span class="erp-label">Pay Mode:</span>
+                <span class="erp-label">Payment:</span>
                 <select class="erp-input" id="erpPayMode">
                   <option value="Cash" selected>Cash</option>
-                  <option value="Bank">Bank / Card</option>
-                  <option value="Credit">Credit</option>
+                  <option value="Bank">Card / Bank</option>
                 </select>
 
                 <span class="erp-label">Ref #:</span>
@@ -211,18 +203,22 @@
             <span class="erp-label">Misc Charges:</span>
             <input type="number" class="erp-input" id="posMiscCharges" min="0" step="0.01" value="0.00">
 
-            <span class="erp-label">Cash Received:</span>
-            <input type="number" class="erp-input" id="cashReceived" min="0" step="0.01" value="0.00"
-              style="font-weight: 700; color: #004d00; background: #f0fff0;">
+            <label class="erp-label" for="cashReceived">Cash Received:</label>
+            <div class="erp-cash-input-wrap">
+              <input type="number" class="erp-input" id="cashReceived" min="0" step="0.01" value="0.00"
+                aria-describedby="cashReceivedError"
+                style="font-weight: 700; color: #004d00; background: #f0fff0;">
+              <small id="cashReceivedError" class="cash-received-error d-none" role="alert"></small>
+            </div>
 
-            <span class="erp-label">Change Due:</span>
+            <span class="erp-label">Change to Return:</span>
             <input type="text" class="erp-input" id="changeDue" value="0.00" readonly
               style="font-weight: 700; color: #990000;">
           </div>
 
           <!-- Big Bold Digital Display -->
           <div class="erp-big-sales-display">
-            <div class="erp-big-sales-label">NET SALE:</div>
+            <div class="erp-big-sales-label" id="netSaleLabel">NET SALE:</div>
             <div class="erp-big-sales-value">Rs. <span id="grandTotal">0.00</span></div>
           </div>
 
@@ -231,6 +227,12 @@
             <button type="button" id="completeSale" class="erp-btn-complete" disabled>
               <i class="fas fa-print"></i>
               <span id="completeSaleLabel">Post &amp; Print</span>
+            </button>
+            <button type="button" id="holdSale" class="erp-btn-sm" disabled>
+              <i class="fas fa-pause me-1"></i>Hold Sale
+            </button>
+            <button type="button" id="showHeldSales" class="erp-btn-sm">
+              <i class="fas fa-folder-open me-1"></i>Held (<span id="heldSaleCount">0</span>)
             </button>
             <a id="printLastSale" class="erp-btn-sm text-center d-none" style="text-decoration: none; padding: 5px;"
               target="_blank" rel="noopener">
@@ -269,20 +271,30 @@
                   <th>Customer</th>
                   <th style="width: 110px;">Date</th>
                   <th style="width: 80px;">Status</th>
+                  <th style="width: 100px;">Payment</th>
                   <th style="width: 110px;" class="text-end">Net Amount</th>
                   <th style="width: 100px;">Cashier</th>
                   <th>Remarks</th>
                   <th style="width: 100px;" class="text-end">Returns</th>
+                  <th style="width: 160px;">Edit Details</th>
                   <th style="width: 120px;" class="text-center">Actions</th>
                 </tr>
               </thead>
               <tbody id="salesListRows">
                 <tr>
-                  <td colspan="9" class="text-center text-muted py-4">Click search to load posted invoices.</td>
+                  <td colspan="11" class="text-center text-muted py-4">Click search to load posted invoices.</td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <div id="salesListSummary" class="pos-list-summary" aria-live="polite"></div>
+          <section id="heldSalesInlinePanel" class="held-sales-inline-panel d-none">
+            <div class="held-sales-inline-heading">
+              <span><i class="fas fa-pause-circle me-1"></i>Held Invoices</span>
+              <span id="heldSalesInlineCount" class="badge rounded-pill text-bg-primary">0</span>
+            </div>
+            <div id="heldSalesInlineRows" class="held-sales-inline-rows"></div>
+          </section>
           <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
             <span id="salesListPageStatus" style="font-size: 12px; color: #555;"></span>
             <div style="display: flex; gap: 6px;">
@@ -327,6 +339,7 @@
                   <th>Customer</th>
                   <th style="width: 110px;">Date</th>
                   <th style="width: 90px;">Status</th>
+                  <th style="width: 100px;">Refund Method</th>
                   <th style="width: 110px;" class="text-end">Refund Amt</th>
                   <th style="width: 100px;">User</th>
                   <th>Remarks</th>
@@ -335,11 +348,12 @@
               </thead>
               <tbody id="returnsListRows">
                 <tr>
-                  <td colspan="9" class="text-center text-muted py-4">Click search to load returns.</td>
+                  <td colspan="10" class="text-center text-muted py-4">Click search to load returns.</td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <div id="returnsListSummary" class="pos-list-summary pos-return-summary" aria-live="polite"></div>
           <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
             <span id="returnsListPageStatus" style="font-size: 12px; color: #555;"></span>
             <div style="display: flex; gap: 6px;">
@@ -364,6 +378,20 @@
             <input type="date" id="catReportStartDate" class="erp-input" style="width: 140px;">
             <label style="font-weight: 700; font-size: 12px; color: #003366;">To Date:</label>
             <input type="date" id="catReportEndDate" class="erp-input" style="width: 140px;">
+            <input type="search" id="catReportInvoice" class="erp-input" style="width: 135px;" placeholder="Invoice #">
+            <input type="search" id="catReportUser" class="erp-input" style="width: 135px;" placeholder="Cashier / user">
+            <select id="catReportItem" class="erp-input pos-report-select" aria-label="Filter by item">
+              <option value="">All items</option>
+            </select>
+            <select id="catReportCategory" class="erp-input pos-report-select" aria-label="Filter by category">
+              <option value="">All categories</option>
+            </select>
+            <select id="catReportClass" class="erp-input pos-report-select" aria-label="Filter by class">
+              <option value="">All classes</option>
+            </select>
+            <select id="catReportSupplier" class="erp-input pos-report-select" aria-label="Filter by supplier">
+              <option value="">All suppliers</option>
+            </select>
             <div class="form-check form-switch ms-2 d-inline-flex align-items-center mb-0">
               <input class="form-check-input me-1" type="checkbox" id="catReportShowAll">
               <label class="form-check-label" for="catReportShowAll" style="font-size: 11.5px; font-weight: 600; cursor: pointer;">Show All Categories</label>
@@ -410,11 +438,12 @@
                     <th style="width: 115px; text-align: right;">Net GST Value</th>
                     <th style="width: 130px; text-align: right;">Net Sale Value</th>
                     <th style="width: 130px; text-align: right;">Cost of Net Sale</th>
+                    <th style="width: 120px; text-align: right;">Profit</th>
                   </tr>
                 </thead>
                 <tbody id="catReportRows">
                   <tr>
-                    <td colspan="9" class="text-center text-muted py-4">Click "Run Report" to load Category Wise Net Sales.</td>
+                    <td colspan="10" class="text-center text-muted py-4">Click "Run Report" to load Category Wise Net Sales.</td>
                   </tr>
                 </tbody>
                 <tfoot id="catReportFoot" style="font-weight: 800; background: #eaf2fb; border-top: 2px solid #003366; border-bottom: 3px double #003366;">
@@ -428,6 +457,7 @@
                     <td style="text-align: right;" id="catTotalNetGst">0.00</td>
                     <td style="text-align: right;" id="catTotalNetSale">0.00</td>
                     <td style="text-align: right;" id="catTotalCostOfSale">0.00</td>
+                    <td style="text-align: right;" id="catTotalProfit">0.00</td>
                   </tr>
                 </tfoot>
               </table>
@@ -437,13 +467,80 @@
       </section>
     </main>
 
+    <nav class="pos-footer-nav" aria-label="POS screens">
+      <button type="button" class="pos-nav-button pos-nav-sale active" id="saleModeButton">
+        <i class="fas fa-cash-register"></i><span>Sale</span>
+      </button>
+      <button type="button" class="pos-nav-button pos-nav-return" id="returnModeButton">
+        <i class="fas fa-rotate-left"></i><span>Return</span>
+      </button>
+      <button type="button" class="pos-nav-button pos-nav-sales-list" id="salesListButton">
+        <i class="fas fa-list"></i><span>Sale List</span>
+      </button>
+      <button type="button" class="pos-nav-button pos-nav-returns-list" id="returnsListButton">
+        <i class="fas fa-arrow-rotate-left"></i><span>Return List</span>
+      </button>
+      <button type="button" class="pos-nav-button pos-nav-reports" id="categoryReportButton">
+        <i class="fas fa-chart-line"></i><span>Reports</span>
+      </button>
+    </nav>
+
     <!-- Footer System Strip -->
     <footer class="erp-status-strip">
       <span><i class="fas fa-building me-1"></i>BW Software Systems</span>
-      <span><i class="fas fa-keyboard me-1"></i>[Alt+A / F4] Search Items | [▲/▼] Navigate | [Enter] Add to Cart |
-        [Alt+S / F2] Save &amp; Post</span>
+      <span><i class="fas fa-keyboard me-1"></i>[Alt+A / F4] Search | [Alt+R] Return | [Enter] Add item / Confirm payment / Save return |
+        [Alt+S / Alt+P / F2] Post</span>
       <span id="erpSystemClock">00:00:00</span>
     </footer>
+  </div>
+
+  <div class="modal fade" id="posPaymentModal" tabindex="-1" aria-labelledby="posPaymentTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="posPaymentForm">
+        <div class="modal-header text-white" style="background: var(--erp-header-grad);">
+          <h2 class="modal-title fs-5" id="posPaymentTitle">Receive Payment</h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cancel"></button>
+        </div>
+        <div class="modal-body">
+          <div class="d-flex justify-content-between fw-bold mb-3">
+            <span>Amount due</span><span>Rs. <span id="posPaymentDue">0.00</span></span>
+          </div>
+          <label class="form-label fw-bold" for="posPaymentMode">Payment method</label>
+          <select class="form-select mb-3" id="posPaymentMode">
+            <option value="Cash">Cash</option>
+            <option value="Bank">Card / Bank</option>
+          </select>
+          <div id="posCashTenderFields">
+            <label class="form-label fw-bold" for="posPaymentReceived">Cash received</label>
+            <input class="form-control text-end fw-bold" id="posPaymentReceived" type="number" min="0" step="0.01" value="0">
+            <div class="d-flex justify-content-between fw-bold mt-2 text-success">
+              <span>Change to return</span><span>Rs. <span id="posPaymentChange">0.00</span></span>
+            </div>
+          </div>
+          <div id="posCardReferenceFields" class="d-none mt-2">
+            <label class="form-label fw-bold" for="posPaymentReference">Card / transaction reference (optional)</label>
+            <input class="form-control" id="posPaymentReference" type="text" maxlength="100">
+          </div>
+          <div class="small text-danger mt-2 d-none" id="posPaymentError" role="alert"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Confirm Payment &amp; Post (Enter)</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal fade" id="heldSalesModal" tabindex="-1" aria-labelledby="heldSalesTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header text-white" style="background: var(--erp-header-grad);">
+          <h2 class="modal-title fs-5" id="heldSalesTitle">Held Sales</h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body" id="heldSalesRows"></div>
+      </div>
+    </div>
   </div>
 
   <!-- Password Security Modal -->
@@ -480,7 +577,7 @@
   <script src="/js/pageAccess.js"></script>
   <script src="/js/sidebar.js"></script>
   <script src="/js/desktop-ui.js"></script>
-  <script src="/js/pos-sale.js?v=20261113-enter"></script>
+  <script src="/js/pos-sale.js?v=20261208-payment-enter-save-alt-p-cash-focus"></script>
   <script>
     // Live footer clock
     function updateClock() {

@@ -6,6 +6,7 @@ const WHCustomer = require('../models/WHCustomer');
 const WHStockLog = require('../models/WHStockLog');
 const WHPOSCounter = require('../models/WHPOSCounter');
 const User = require('../models/User');
+const AuditLog = require('../models/AuditLog');
 const mongoose = require('mongoose');
 const WHItemCategory = require('../models/WHItemCategory');
 const Settings = require('../models/Settings');
@@ -185,7 +186,7 @@ async function getNextWHPOSInvoiceNumber() {
         const [highestInvoice] = await WHSale.aggregate([
             {
                 $match: {
-                    payMode: 'Cash',
+                    payMode: { $in: ['Cash', 'Bank'] },
                     printSize: 'Thermal',
                     invoiceNo: { $regex: /^\d+$/ }
                 }
@@ -319,6 +320,8 @@ exports.createWHPOSSale = async (req, res) => {
     try {
         await verifyPOSPassword(req);
         const inputLines = req.body.items;
+        const payMode = String(req.body.payMode || 'Cash');
+        const paymentReference = String(req.body.paymentReference || '').trim();
         const cashReceived = Number(req.body.cashReceived);
         const discountPercent = Number(req.body.globalDiscountPercent ?? 0);
         const flatDiscount = Number(req.body.globalDiscountAmount ?? 0);
@@ -328,6 +331,9 @@ exports.createWHPOSSale = async (req, res) => {
         }
         if (!Number.isFinite(cashReceived) || cashReceived < 0) {
             return res.status(400).json({ success: false, message: 'Enter a valid cash received amount.' });
+        }
+        if (!['Cash', 'Bank'].includes(payMode)) {
+            return res.status(400).json({ success: false, message: 'Choose Cash or Card / Bank as the payment method.' });
         }
         if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100
             || !Number.isFinite(flatDiscount) || flatDiscount < 0
@@ -392,7 +398,7 @@ exports.createWHPOSSale = async (req, res) => {
                 throw Object.assign(new Error('Total discount cannot exceed the sale subtotal.'), { statusCode: 400 });
             }
             const netTotal = Math.round((total - discountAmount + miscCharges + Number.EPSILON) * 100) / 100;
-            if (cashReceived < netTotal) {
+            if (payMode === 'Cash' && cashReceived < netTotal) {
                 throw Object.assign(new Error('Cash received must be at least the sale total.'), { statusCode: 400 });
             }
             const invoiceNo = await getNextWHPOSInvoiceNumber();
@@ -426,10 +432,11 @@ exports.createWHPOSSale = async (req, res) => {
                 miscCharges,
                 netTotal,
                 paidAmount: netTotal,
-                cashReceived,
-                changeAmount: Math.round((cashReceived - netTotal + Number.EPSILON) * 100) / 100,
+                cashReceived: payMode === 'Cash' ? cashReceived : 0,
+                changeAmount: payMode === 'Cash' ? Math.round((cashReceived - netTotal + Number.EPSILON) * 100) / 100 : 0,
                 invoiceBalance: 0,
-                payMode: 'Cash',
+                payMode,
+                paymentReference: paymentReference || undefined,
                 printSize: 'Thermal',
                 status: 'Posted',
                 createdBy: req.user?._id || req.user?.id
@@ -466,7 +473,7 @@ exports.createWHPOSSale = async (req, res) => {
             await addLedgerEntry({
                 customer: customer._id,
                 date: sale.invoiceDate,
-                description: `Cash POS Sale - Invoice #${sale.invoiceNo}`,
+                description: `${payMode === 'Bank' ? 'Card / Bank' : 'Cash'} POS Sale - Invoice #${sale.invoiceNo}`,
                 refType: 'Sale',
                 refId: sale._id,
                 debit: netTotal,
@@ -501,8 +508,8 @@ exports.getWHPOSReturnInvoice = async (req, res) => {
         if (!sale) {
             return res.status(404).json({ success: false, message: `Posted sale invoice ${invoiceNo} was not found.` });
         }
-        if (sale.payMode !== 'Cash') {
-            return res.status(400).json({ success: false, message: 'POS returns are only available for cash sale invoices.' });
+        if (!['Cash', 'Bank'].includes(sale.payMode)) {
+            return res.status(400).json({ success: false, message: 'POS returns are only available for cash or card sale invoices.' });
         }
 
         // Enforce: An invoice can only be returned once. If already returned or pending in queue, do not allow again.
@@ -587,6 +594,11 @@ exports.createWHPOSReturn = async (req, res) => {
     try {
         await verifyPOSPassword(req);
         const { originalSaleId, items: inputLines, remarks } = req.body;
+        const payMode = String(req.body.payMode || 'Cash');
+        const paymentReference = String(req.body.paymentReference || '').trim();
+        if (!['Cash', 'Bank'].includes(payMode)) {
+            return res.status(400).json({ success: false, message: 'Choose Cash or Card / Bank as the return payment method.' });
+        }
         if (!Array.isArray(inputLines) || !inputLines.length) {
             return res.status(400).json({ success: false, message: 'Select at least one item quantity to return.' });
         }
@@ -613,8 +625,8 @@ exports.createWHPOSReturn = async (req, res) => {
                 if (!sale || sale.status !== 'Posted') {
                     throw Object.assign(new Error('The original posted sale invoice was not found.'), { statusCode: 404 });
                 }
-                if (sale.payMode !== 'Cash') {
-                    throw Object.assign(new Error('POS returns are only available for cash sale invoices.'), { statusCode: 400 });
+                if (!['Cash', 'Bank'].includes(sale.payMode)) {
+                    throw Object.assign(new Error('POS returns are only available for cash or card sale invoices.'), { statusCode: 400 });
                 }
 
                 // Enforce: An invoice can only be returned once. If already returned or pending approval, reject immediately.
@@ -800,7 +812,8 @@ exports.createWHPOSReturn = async (req, res) => {
                 netTotal: refundTotal,
                 paidAmount: refundTotal,
                 returnBalance: 0,
-                payMode: 'Cash',
+                payMode,
+                paymentReference: paymentReference || undefined,
                 printSize: 'Thermal',
                 status: 'Pending Approval',
                 createdBy: req.user?._id || req.user?.id
@@ -817,6 +830,433 @@ exports.createWHPOSReturn = async (req, res) => {
             .populate('items.item', 'name barcode itemsCode')
             .lean();
         res.status(201).json({ success: true, data: saved });
+    } catch (error) {
+        res.status(error.statusCode || 400).json({ success: false, message: error.message });
+    }
+};
+
+exports.getWHPOSCorrectionSale = async (req, res) => {
+    try {
+        const invoiceNo = String(req.params.invoiceNo || '').trim();
+        if (!invoiceNo) {
+            return res.status(400).json({ success: false, message: 'Enter an invoice number.' });
+        }
+
+        const sales = await WHSale.find({
+            invoiceNo,
+            status: 'Posted',
+            printSize: 'Thermal',
+            payMode: { $in: ['Cash', 'Bank'] }
+        })
+            .limit(2)
+            .populate('customer', 'customerName name phone address code isActive')
+            .populate('items.item', 'name barcode itemsCode retailPrice salePrice isActive')
+            .lean();
+
+        if (!sales.length) {
+            return res.status(404).json({ success: false, message: 'No posted POS cash/card invoice was found with that number.' });
+        }
+        if (sales.length > 1) {
+            return res.status(409).json({ success: false, message: 'More than one POS invoice has that number. Ask an administrator to resolve the duplicate.' });
+        }
+
+        res.status(200).json({ success: true, data: sales[0] });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.editPendingWHPOSReturnSale = async (req, res) => {
+    try {
+        const inputLines = req.body.items;
+        if (!Array.isArray(inputLines) || inputLines.length === 0) {
+            return res.status(400).json({ success: false, message: 'A sale must contain at least one item.' });
+        }
+
+        const payMode = String(req.body.payMode || '');
+        if (!['Cash', 'Bank'].includes(payMode)) {
+            return res.status(400).json({ success: false, message: 'Choose Cash or Card / Bank as the payment method.' });
+        }
+
+        const discountPercent = Number(req.body.globalDiscountPercent ?? 0);
+        const flatDiscount = Number(req.body.globalDiscountAmount ?? 0);
+        const miscCharges = Number(req.body.miscCharges ?? 0);
+        const cashReceived = Number(req.body.cashReceived ?? 0);
+        const paymentReference = String(req.body.paymentReference || '').trim();
+        const remarks = String(req.body.remarks || '').trim();
+        const correctionRemarks = String(req.body.correctionRemarks || '').trim();
+        const invoiceDate = new Date(req.body.invoiceDate);
+        const customerId = String(req.body.customer || '').trim();
+
+        if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100
+            || !Number.isFinite(flatDiscount) || flatDiscount < 0
+            || !Number.isFinite(miscCharges) || miscCharges < 0
+            || !Number.isFinite(cashReceived) || cashReceived < 0
+            || Number.isNaN(invoiceDate.getTime())
+            || paymentReference.length > 100 || correctionRemarks.length > 500
+            || !mongoose.Types.ObjectId.isValid(customerId)) {
+            return res.status(400).json({ success: false, message: 'Enter valid invoice, payment, and customer details.' });
+        }
+
+        const requestedLines = [];
+        const seenItemIds = new Set();
+        for (const line of inputLines) {
+            const itemId = String(line.item || '').trim();
+            const quantity = Number(line.quantity);
+            const pcsPrice = Number(line.pcsPrice);
+            if (!mongoose.Types.ObjectId.isValid(itemId) || !Number.isFinite(quantity) || quantity <= 0
+                || !Number.isFinite(pcsPrice) || pcsPrice < 0) {
+                return res.status(400).json({ success: false, message: 'Each sale line needs a valid item, quantity, and unit price.' });
+            }
+            if (seenItemIds.has(itemId)) {
+                return res.status(400).json({ success: false, message: 'A sale cannot contain duplicate item lines.' });
+            }
+            seenItemIds.add(itemId);
+            requestedLines.push({ itemId, quantity, pcsPrice });
+        }
+
+        let updatedSale;
+        let updatedReturn = null;
+        await executeWithOptionalSession(async (session) => {
+            let saleReturn = null;
+            let sale = null;
+            if (req.params.returnId) {
+                let returnQuery = WHSaleReturn.findOne({
+                    _id: req.params.returnId,
+                    status: 'Pending Approval'
+                });
+                if (session) returnQuery = returnQuery.session(session);
+                saleReturn = await returnQuery;
+                if (!saleReturn?.originalSale) {
+                    throw Object.assign(new Error('Pending return or its original sale was not found.'), { statusCode: 404 });
+                }
+                let saleQuery = WHSale.findById(saleReturn.originalSale);
+                if (session) saleQuery = saleQuery.session(session);
+                sale = await saleQuery;
+            } else {
+                let saleQuery = WHSale.findById(req.params.saleId);
+                if (session) saleQuery = saleQuery.session(session);
+                sale = await saleQuery;
+                if (sale) {
+                    let returnQuery = WHSaleReturn.findOne({
+                        originalSale: sale._id,
+                        status: 'Pending Approval'
+                    });
+                    if (session) returnQuery = returnQuery.session(session);
+                    saleReturn = await returnQuery;
+                }
+            }
+            if (!sale || sale.status !== 'Posted' || sale.printSize !== 'Thermal'
+                || !['Cash', 'Bank'].includes(sale.payMode)) {
+                throw Object.assign(new Error('Only posted POS cash/card invoices can be corrected here.'), { statusCode: 400 });
+            }
+            const returnRefundBefore = saleReturn ? Number(saleReturn.netTotal || 0) : null;
+
+            let customerQuery = WHCustomer.findById(customerId);
+            if (session) customerQuery = customerQuery.session(session);
+            const customer = await customerQuery;
+            if (!customer || (customer.isActive === false && String(customer._id) !== String(sale.customer))) {
+                throw Object.assign(new Error('Select an active warehouse customer.'), { statusCode: 400 });
+            }
+
+            const oldItems = sale.items.map((line) => ({
+                item: String(line.item?._id || line.item),
+                quantity: Number(line.quantity || 0)
+            }));
+            const allItemIds = Array.from(new Set([
+                ...oldItems.map((line) => line.item),
+                ...requestedLines.map((line) => line.itemId)
+            ]));
+            let itemQuery = WHItem.find({ _id: { $in: allItemIds } });
+            if (session) itemQuery = itemQuery.session(session);
+            const warehouseItems = await itemQuery;
+            const warehouseItemMap = new Map(warehouseItems.map((item) => [String(item._id), item]));
+            if (warehouseItemMap.size !== allItemIds.length) {
+                throw Object.assign(new Error('One or more invoice items no longer exist.'), { statusCode: 404 });
+            }
+            const existingItemIds = new Set(oldItems.map((line) => line.item));
+            if (requestedLines.some(({ itemId }) => (
+                warehouseItemMap.get(itemId).isActive === false && !existingItemIds.has(itemId)
+            ))) {
+                throw Object.assign(new Error('Inactive items cannot be added to a corrected invoice.'), { statusCode: 400 });
+            }
+
+            const roundMoney = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+            const saleLines = requestedLines.map(({ itemId, quantity, pcsPrice }) => {
+                const item = warehouseItemMap.get(itemId);
+                const lineTotal = roundMoney(quantity * pcsPrice);
+                return {
+                    item: item._id,
+                    name: item.name,
+                    itemName: item.name,
+                    barcode: item.barcode || item.itemsCode || '',
+                    quantity,
+                    pcsPrice,
+                    retailPrice: pcsPrice,
+                    subTotal: lineTotal,
+                    totalBeforeIncentive: lineTotal,
+                    netTotal: lineTotal
+                };
+            });
+            const totalQuantity = saleLines.reduce((sum, line) => sum + line.quantity, 0);
+            const totalAmount = roundMoney(saleLines.reduce((sum, line) => sum + line.subTotal, 0));
+            const percentDiscountAmount = roundMoney(totalAmount * discountPercent / 100);
+            if (percentDiscountAmount + flatDiscount > totalAmount + 0.000001) {
+                throw Object.assign(new Error('Total discount cannot exceed the sale subtotal.'), { statusCode: 400 });
+            }
+            const netTotal = roundMoney(totalAmount - percentDiscountAmount - flatDiscount + miscCharges);
+            if (payMode === 'Cash' && cashReceived < netTotal) {
+                throw Object.assign(new Error('Cash received must be at least the corrected invoice total.'), { statusCode: 400 });
+            }
+
+            const postedReturnsFilter = {
+                originalSale: sale._id,
+                status: 'Posted'
+            };
+            if (saleReturn) postedReturnsFilter._id = { $ne: saleReturn._id };
+            const postedReturnsQuery = WHSaleReturn.find(postedReturnsFilter).select('items');
+            if (session) postedReturnsQuery.session(session);
+            const postedReturns = await postedReturnsQuery;
+            const alreadyReturned = new Map();
+            postedReturns.forEach((postedReturn) => postedReturn.items.forEach((line) => {
+                const itemId = String(line.item?._id || line.item);
+                alreadyReturned.set(itemId, (alreadyReturned.get(itemId) || 0) + Number(line.quantity || 0));
+            }));
+            const correctedByItem = new Map(saleLines.map((line) => [String(line.item), line]));
+            let returnQuantity = 0;
+            let returnGross = 0;
+            let returnFlatDiscount = 0;
+            let returnTax = 0;
+            let returnNetTotal = 0;
+            let correctedReturnLines = [];
+            if (saleReturn) {
+                correctedReturnLines = saleReturn.items.map((line) => {
+                    const itemId = String(line.item?._id || line.item);
+                    const saleLine = correctedByItem.get(itemId);
+                    const quantity = Number(line.quantity || 0);
+                    const returnedAlready = alreadyReturned.get(itemId) || 0;
+                    if (!saleLine || quantity + returnedAlready > saleLine.quantity + 0.000001) {
+                        throw Object.assign(
+                            new Error(`Corrected invoice no longer supports the pending return quantity for ${line.name || 'an item'}.`),
+                            { statusCode: 400 }
+                        );
+                    }
+                    const lineTotal = roundMoney(saleLine.pcsPrice * quantity);
+                    returnQuantity += quantity;
+                    returnGross += lineTotal;
+                    return {
+                        ...(typeof line.toObject === 'function' ? line.toObject() : line),
+                        name: saleLine.name,
+                        itemName: saleLine.name,
+                        barcode: saleLine.barcode,
+                        pcsPrice: saleLine.pcsPrice,
+                        retailPrice: saleLine.pcsPrice,
+                        subTotal: lineTotal,
+                        totalBeforeIncentive: lineTotal,
+                        netTotal: lineTotal
+                    };
+                });
+                returnGross = roundMoney(returnGross);
+                returnFlatDiscount = totalAmount > 0 ? roundMoney(flatDiscount * returnGross / totalAmount) : 0;
+                const originalGross = Number(sale.totalAmount || 0);
+                returnTax = totalAmount > 0 && originalGross > 0
+                    ? roundMoney(Number(sale.globalTaxAmount || 0) * returnGross / originalGross)
+                    : 0;
+                returnNetTotal = roundMoney(
+                    returnGross
+                    - roundMoney(returnGross * discountPercent / 100)
+                    - returnFlatDiscount
+                    + returnTax
+                );
+                if (returnQuantity <= 0 || returnNetTotal <= 0) {
+                    throw Object.assign(new Error('The corrected invoice would make the pending return invalid or have no refund value.'), { statusCode: 400 });
+                }
+            } else {
+                for (const [itemId, quantity] of alreadyReturned) {
+                    const saleLine = correctedByItem.get(itemId);
+                    if (!saleLine || quantity > saleLine.quantity + 0.000001) {
+                        throw Object.assign(
+                            new Error(`Corrected invoice cannot be lower than the quantity already returned for ${warehouseItemMap.get(itemId)?.name || 'an item'}.`),
+                            { statusCode: 400 }
+                        );
+                    }
+                }
+            }
+
+            const oldTotalsByItem = new Map();
+            oldItems.forEach((line) => oldTotalsByItem.set(line.item, (oldTotalsByItem.get(line.item) || 0) + line.quantity));
+            const newTotalsByItem = new Map();
+            saleLines.forEach((line) => newTotalsByItem.set(String(line.item), (newTotalsByItem.get(String(line.item)) || 0) + line.quantity));
+            const stockChanges = [];
+            for (const itemId of allItemIds) {
+                const quantityDelta = (newTotalsByItem.get(itemId) || 0) - (oldTotalsByItem.get(itemId) || 0);
+                if (Math.abs(quantityDelta) < 0.000001) continue;
+                const item = warehouseItemMap.get(itemId);
+                const previousQty = Number(item.stock?.[0]?.quantity || 0);
+                const newQty = previousQty - quantityDelta;
+                if (newQty < -0.000001) {
+                    throw Object.assign(new Error(`Insufficient stock for ${item.name}. Available: ${previousQty}.`), { statusCode: 400 });
+                }
+                stockChanges.push({
+                    item,
+                    previousQty,
+                    newQty: Math.max(0, newQty),
+                    type: quantityDelta > 0 ? 'out' : 'in',
+                    quantity: Math.abs(quantityDelta)
+                });
+            }
+
+            const before = {
+                invoiceNo: sale.invoiceNo,
+                invoiceDate: sale.invoiceDate,
+                customer: String(sale.customer),
+                items: sale.items.map((line) => ({
+                    item: String(line.item?._id || line.item),
+                    quantity: Number(line.quantity || 0),
+                    pcsPrice: Number(line.pcsPrice || 0)
+                })),
+                totalAmount: Number(sale.totalAmount || 0),
+                globalDiscountPercent: Number(sale.globalDiscountPercent || 0),
+                globalDiscountAmount: Number(sale.globalDiscountAmount || 0),
+                miscCharges: Number(sale.miscCharges || 0),
+                netTotal: Number(sale.netTotal || 0),
+                paidAmount: Number(sale.paidAmount || 0),
+                payMode: sale.payMode,
+                paymentReference: sale.paymentReference || '',
+                cashReceived: Number(sale.cashReceived || 0),
+                changeAmount: Number(sale.changeAmount || 0)
+            };
+
+            sale.invoiceDate = invoiceDate;
+            sale.customer = customer._id;
+            sale.items = saleLines;
+            sale.totalQuantity = totalQuantity;
+            sale.totalAmount = totalAmount;
+            sale.globalDiscountPercent = discountPercent;
+            sale.globalDiscountAmount = flatDiscount;
+            sale.miscCharges = miscCharges;
+            sale.netTotal = netTotal;
+            sale.paidAmount = netTotal;
+            sale.cashReceived = payMode === 'Cash' ? cashReceived : 0;
+            sale.changeAmount = payMode === 'Cash' ? roundMoney(cashReceived - netTotal) : 0;
+            sale.invoiceBalance = 0;
+            sale.payMode = payMode;
+            sale.paymentReference = paymentReference || undefined;
+            sale.remarks = remarks;
+            sale.correctionHistory = sale.correctionHistory || [];
+            sale.correctionHistory.push({
+                correctedAt: new Date(),
+                correctedBy: req.user?._id || req.user?.id,
+                remarks: correctionRemarks
+            });
+            await sale.save(session ? { session } : {});
+
+            for (const change of stockChanges) {
+                if (change.item.stock?.length) change.item.stock[0].quantity = change.newQty;
+                else change.item.stock = [{ quantity: change.newQty, opening: 0 }];
+                change.item.markModified('stock');
+                await change.item.save(session ? { session } : {});
+                const logData = {
+                    item: change.item._id,
+                    date: invoiceDate,
+                    type: change.type,
+                    qty: change.quantity,
+                    previousQty: change.previousQty,
+                    newQty: change.newQty,
+                    refType: 'sale',
+                    refId: sale._id,
+                    remarks: `Admin corrected POS Sale #${sale.invoiceNo}`,
+                    createdBy: req.user?._id || req.user?.id
+                };
+                if (session) await WHStockLog.create([logData], { session });
+                else await WHStockLog.create(logData);
+            }
+
+            await deleteLedgerEntry(sale._id, {
+                customer: before.customer,
+                debit: before.netTotal,
+                credit: before.netTotal
+            }, session);
+            await addLedgerEntry({
+                customer: sale.customer,
+                date: sale.invoiceDate,
+                description: `${payMode === 'Bank' ? 'Card / Bank' : 'Cash'} POS Sale (Admin Corrected) - Invoice #${sale.invoiceNo}`,
+                refType: 'Sale',
+                refId: sale._id,
+                debit: netTotal,
+                credit: netTotal,
+                createdBy: req.user?._id || req.user?.id,
+                session
+            });
+
+            if (saleReturn) {
+                saleReturn.customer = customer._id;
+                saleReturn.items = correctedReturnLines;
+                saleReturn.totalQuantity = returnQuantity;
+                saleReturn.totalAmount = returnGross;
+                saleReturn.globalDiscountPercent = discountPercent;
+                saleReturn.globalDiscountAmount = returnFlatDiscount;
+                saleReturn.globalTaxPercent = Number(sale.globalTaxPercent || 0);
+                saleReturn.globalTaxAmount = returnTax;
+                saleReturn.netTotal = returnNetTotal;
+                saleReturn.paidAmount = returnNetTotal;
+                saleReturn.returnBalance = 0;
+                await saleReturn.save(session ? { session } : {});
+            }
+
+            const after = {
+                invoiceNo: sale.invoiceNo,
+                invoiceDate,
+                customer: String(customer._id),
+                items: saleLines.map((line) => ({
+                    item: String(line.item),
+                    quantity: line.quantity,
+                    pcsPrice: line.pcsPrice
+                })),
+                totalAmount,
+                globalDiscountPercent: discountPercent,
+                globalDiscountAmount: flatDiscount,
+                miscCharges,
+                netTotal,
+                paidAmount: netTotal,
+                payMode,
+                paymentReference,
+                cashReceived: payMode === 'Cash' ? cashReceived : 0,
+                changeAmount: payMode === 'Cash' ? roundMoney(cashReceived - netTotal) : 0
+            };
+            const auditData = {
+                action: 'update',
+                entity: 'sale',
+                entityId: sale._id,
+                changes: {
+                    source: 'POS sale invoice correction',
+                    pendingReturnId: saleReturn?._id || null,
+                    before,
+                    after,
+                    correctionRemarks,
+                    ...(saleReturn ? {
+                        returnRefundBefore,
+                        returnRefundAfter: returnNetTotal
+                    } : {})
+                },
+                ipAddress: req.ip,
+                userAgent: req.headers?.['user-agent'],
+                performedBy: req.user?._id || req.user?.id
+            };
+            if (session) await AuditLog.create([auditData], { session });
+            else await AuditLog.create(auditData);
+
+            updatedSale = sale;
+            updatedReturn = saleReturn;
+        });
+
+        res.status(200).json({
+            success: true,
+            data: {
+                sale: updatedSale,
+                saleReturn: updatedReturn
+            }
+        });
     } catch (error) {
         res.status(error.statusCode || 400).json({ success: false, message: error.message });
     }
@@ -938,12 +1378,12 @@ exports.reviewWHPOSReturn = async (req, res) => {
                 await addLedgerEntry({
                     customer: saleReturn.customer,
                     date: saleReturn.returnDate,
-                    description: sale && sale.payMode === 'Cash' && sale.printSize === 'Thermal'
-                        ? `Cash POS Return #${saleReturn.returnNo} against invoice #${sale.invoiceNo}`
+                    description: sale && ['Cash', 'Bank'].includes(sale.payMode) && sale.printSize === 'Thermal'
+                        ? `${saleReturn.payMode === 'Bank' ? 'Card / Bank' : 'Cash'} POS Return #${saleReturn.returnNo} against invoice #${sale.invoiceNo}`
                         : `Sale Return - Memo #${saleReturn.returnNo}`,
                     refType: 'SaleReturn',
                     refId: saleReturn._id,
-                    debit: sale && sale.payMode === 'Cash' && sale.printSize === 'Thermal'
+                    debit: sale && ['Cash', 'Bank'].includes(sale.payMode) && sale.printSize === 'Thermal'
                         ? Number(saleReturn.netTotal || 0)
                         : 0,
                     credit: Number(saleReturn.netTotal || 0),
@@ -1033,7 +1473,7 @@ exports.getWHPOSSales = async (req, res) => {
     try {
         const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
         const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
-        const query = { status: 'Posted', payMode: 'Cash', printSize: 'Thermal' };
+        const query = { status: 'Posted', payMode: { $in: ['Cash', 'Bank'] }, printSize: 'Thermal' };
         const { startDate, endDate, search } = req.query;
 
         if (startDate || endDate) {
@@ -1070,16 +1510,29 @@ exports.getWHPOSSales = async (req, res) => {
             ];
         }
 
-        const [total, sales] = await Promise.all([
+        const [total, sales, paymentTotals, matchingSaleIds] = await Promise.all([
             WHSale.countDocuments(query),
             WHSale.find(query)
                 .populate('customer', 'customerName name')
                 .populate('createdBy', 'name')
+                .populate('correctionHistory.correctedBy', 'name')
                 .sort({ invoiceDate: -1, createdAt: -1 })
                 .skip((page - 1) * limit)
                 .limit(limit)
-                .lean()
+                .lean(),
+            WHSale.aggregate([
+                { $match: query },
+                { $group: { _id: '$payMode', amount: { $sum: '$netTotal' }, count: { $sum: 1 } } }
+            ]),
+            WHSale.find(query).distinct('_id')
         ]);
+        const postedReturnTotals = matchingSaleIds.length
+            ? await WHSaleReturn.aggregate([
+                { $match: { originalSale: { $in: matchingSaleIds }, status: 'Posted' } },
+                { $group: { _id: null, amount: { $sum: '$netTotal' } } }
+            ])
+            : [];
+        const returnTotal = postedReturnTotals[0]?.amount || 0;
         const saleIds = sales.map((sale) => sale._id);
         const returns = saleIds.length
             ? await WHSaleReturn.aggregate([
@@ -1095,6 +1548,14 @@ exports.getWHPOSSales = async (req, res) => {
                 ...sale,
                 totalReturned: returnedBySale.get(String(sale._id)) || 0
             })),
+            summary: {
+                invoiceCount: paymentTotals.reduce((sum, row) => sum + row.count, 0),
+                cashSales: paymentTotals.find((row) => row._id === 'Cash')?.amount || 0,
+                cardSales: paymentTotals.find((row) => row._id === 'Bank')?.amount || 0,
+                netSales: paymentTotals.reduce((sum, row) => sum + row.amount, 0),
+                returnTotal,
+                netAfterReturns: paymentTotals.reduce((sum, row) => sum + row.amount, 0) - returnTotal
+            },
             pagination: { page, limit, total, pages: Math.ceil(total / limit) }
         });
     } catch (error) {
@@ -1152,7 +1613,7 @@ exports.getWHPOSReturns = async (req, res) => {
             ];
         }
 
-        const [total, returns] = await Promise.all([
+        const [total, returns, refundTotals] = await Promise.all([
             WHSaleReturn.countDocuments(query),
             WHSaleReturn.find(query)
                 .populate('customer', 'customerName name')
@@ -1162,11 +1623,24 @@ exports.getWHPOSReturns = async (req, res) => {
                 .sort({ returnDate: -1, createdAt: -1 })
                 .skip((page - 1) * limit)
                 .limit(limit)
-                .lean()
+                .lean(),
+            WHSaleReturn.aggregate([
+                { $match: query },
+                { $group: { _id: { status: '$status', payMode: '$payMode' }, amount: { $sum: '$netTotal' }, count: { $sum: 1 } } }
+            ])
         ]);
         res.status(200).json({
             success: true,
             data: returns,
+            summary: {
+                returnCount: refundTotals.reduce((sum, row) => sum + row.count, 0),
+                cashRefunds: refundTotals.filter((row) => row._id.status === 'Posted' && row._id.payMode === 'Cash').reduce((sum, row) => sum + row.amount, 0),
+                cardRefunds: refundTotals.filter((row) => row._id.status === 'Posted' && row._id.payMode === 'Bank').reduce((sum, row) => sum + row.amount, 0),
+                pendingCashRefunds: refundTotals.filter((row) => row._id.status === 'Pending Approval' && row._id.payMode === 'Cash').reduce((sum, row) => sum + row.amount, 0),
+                pendingCardRefunds: refundTotals.filter((row) => row._id.status === 'Pending Approval' && row._id.payMode === 'Bank').reduce((sum, row) => sum + row.amount, 0),
+                postedRefunds: refundTotals.filter((row) => row._id.status === 'Posted').reduce((sum, row) => sum + row.amount, 0),
+                pendingRefunds: refundTotals.filter((row) => row._id.status === 'Pending Approval').reduce((sum, row) => sum + row.amount, 0)
+            },
             pagination: { page, limit, total, pages: Math.ceil(total / limit) }
         });
     } catch (error) {
@@ -1236,6 +1710,7 @@ exports.getWHSale = async (req, res) => {
     try {
         let sale = await WHSale.findById(req.params.id)
             .populate('customer')
+            .populate('createdBy', 'name email role')
             .populate({
                 path: 'items.item',
                 populate: [
@@ -1436,6 +1911,27 @@ exports.getNextInvoiceNumber = async (req, res) => {
 exports.getWHCategorySalesReport = async (req, res) => {
     try {
         const { startDate, endDate, showAll } = req.query;
+        const reportFilters = {
+            invoice: String(req.query.invoice || '').trim().toLowerCase(),
+            user: String(req.query.user || '').trim().toLowerCase(),
+            item: String(req.query.item || '').trim().toLowerCase(),
+            category: String(req.query.category || '').trim().toLowerCase(),
+            itemClass: String(req.query.itemClass || '').trim().toLowerCase(),
+            supplier: String(req.query.supplier || '').trim().toLowerCase()
+        };
+        const matches = (value, term, id) => !term
+            || String(id || '').toLowerCase() === term
+            || String(value || '').toLowerCase().includes(term);
+        const lineMatchesReportFilters = (line) => {
+            const item = line.item && typeof line.item === 'object' ? line.item : {};
+            const categoryName = item.category?.name || '';
+            const className = item.itemClass?.name || '';
+            const supplierName = item.supplier?.supplierName || item.supplier?.name || '';
+            return matches([line.name, line.itemName, item.name, item.itemsCode, item.barcode].join(' '), reportFilters.item, item._id || item)
+                && matches(categoryName, reportFilters.category, item.category?._id || item.category)
+                && matches(className, reportFilters.itemClass, item.itemClass?._id || item.itemClass)
+                && matches(supplierName, reportFilters.supplier, item.supplier?._id || item.supplier);
+        };
 
         // Helper date formatter matching Waseela V9: DD/MM/YY HH:MM:SS
         const formatReportDate = (d) => {
@@ -1515,10 +2011,16 @@ exports.getWHCategorySalesReport = async (req, res) => {
             invoiceDate: { $gte: start, $lte: end },
             status: 'Posted'
         })
-            .select('invoiceNo invoiceDate items totalAmount globalDiscountPercent globalDiscountAmount globalTaxAmount globalTaxPercent payMode')
+            .select('invoiceNo invoiceDate items totalAmount globalDiscountPercent globalDiscountAmount globalTaxAmount globalTaxPercent payMode createdBy')
+            .populate('createdBy', 'name')
             .populate({
                 path: 'items.item',
-                select: 'name itemsCode barcode category costPrice retailPrice salePrice'
+                select: 'name itemsCode barcode category itemClass supplier costPrice retailPrice salePrice',
+                populate: [
+                    { path: 'category', select: 'name' },
+                    { path: 'itemClass', select: 'name' },
+                    { path: 'supplier', select: 'supplierName name' }
+                ]
             })
             .lean();
 
@@ -1527,12 +2029,34 @@ exports.getWHCategorySalesReport = async (req, res) => {
             returnDate: { $gte: start, $lte: end },
             status: 'Posted'
         })
-            .select('returnNo returnDate items totalAmount globalDiscountPercent globalDiscountAmount globalTaxAmount')
+            .select('returnNo returnDate items totalAmount globalDiscountPercent globalDiscountAmount globalTaxAmount createdBy originalSale')
+            .populate('createdBy', 'name')
+            .populate({ path: 'originalSale', select: 'invoiceNo createdBy', populate: { path: 'createdBy', select: 'name' } })
             .populate({
                 path: 'items.item',
-                select: 'name itemsCode barcode category costPrice retailPrice salePrice'
+                select: 'name itemsCode barcode category itemClass supplier costPrice retailPrice salePrice',
+                populate: [
+                    { path: 'category', select: 'name' },
+                    { path: 'itemClass', select: 'name' },
+                    { path: 'supplier', select: 'supplierName name' }
+                ]
             })
             .lean();
+
+        const hasLineFilter = Boolean(reportFilters.item || reportFilters.category || reportFilters.itemClass || reportFilters.supplier);
+        const filteredSales = sales.filter((sale) => {
+            if (!matches(sale.invoiceNo, reportFilters.invoice) || !matches(sale.createdBy?.name, reportFilters.user)) return false;
+            if (hasLineFilter) sale.items = (sale.items || []).filter(lineMatchesReportFilters);
+            return !hasLineFilter || sale.items.length > 0;
+        });
+        const filteredReturns = returns.filter((saleReturn) => {
+            const originalInvoiceNo = saleReturn.originalSale?.invoiceNo;
+            const cashierName = saleReturn.createdBy?.name || saleReturn.originalSale?.createdBy?.name;
+            if (!matches([saleReturn.returnNo, originalInvoiceNo].join(' '), reportFilters.invoice)
+                || !matches(cashierName, reportFilters.user)) return false;
+            if (hasLineFilter) saleReturn.items = (saleReturn.items || []).filter(lineMatchesReportFilters);
+            return !hasLineFilter || saleReturn.items.length > 0;
+        });
 
         // Map to accumulate per-category statistics
         // Key: categoryName
@@ -1567,7 +2091,7 @@ exports.getWHCategorySalesReport = async (req, res) => {
         }
 
         // Process Sales
-        for (const sale of sales) {
+        for (const sale of filteredSales) {
             const saleGrossTotal = Number(sale.totalAmount || 0);
             const globalFlatDisc = Number(sale.globalDiscountAmount || 0);
             const globalDiscPercent = Number(sale.globalDiscountPercent || 0);
@@ -1624,7 +2148,7 @@ exports.getWHCategorySalesReport = async (req, res) => {
         }
 
         // Process Returns
-        for (const ret of returns) {
+        for (const ret of filteredReturns) {
             const retGrossTotal = Number(ret.totalAmount || 0);
             const globalTaxAmt = Number(ret.globalTaxAmount || 0);
 
@@ -1674,6 +2198,7 @@ exports.getWHCategorySalesReport = async (req, res) => {
         let totalNetGst = 0;
         let totalNetSaleValue = 0;
         let totalCostOfNetSale = 0;
+        let totalProfit = 0;
 
         for (const [, catData] of categoryStats) {
             const hasActivity = catData.grossValue > 0 || catData.discount > 0 || catData.returnValue > 0 || catData.netGstValue !== 0 || catData.itemsMap.size > 0;
@@ -1696,6 +2221,7 @@ exports.getWHCategorySalesReport = async (req, res) => {
                 categoryCost += (netQty * tracker.costPrice);
             }
             const costOfNetSale = Math.round((categoryCost + Number.EPSILON) * 100) / 100;
+            const profit = Math.round((salesValue - returnValue - costOfNetSale + Number.EPSILON) * 100) / 100;
 
             rows.push({
                 categoryName: catData.categoryName,
@@ -1705,7 +2231,8 @@ exports.getWHCategorySalesReport = async (req, res) => {
                 returnValue,
                 netGstValue,
                 netSaleValue,
-                costOfNetSale
+                costOfNetSale,
+                profit
             });
 
             totalGross += grossValue;
@@ -1715,6 +2242,7 @@ exports.getWHCategorySalesReport = async (req, res) => {
             totalNetGst += netGstValue;
             totalNetSaleValue += netSaleValue;
             totalCostOfNetSale += costOfNetSale;
+            totalProfit += profit;
         }
 
         // Sort by category name numerically/alphabetically (e.g. 1-HERBAL, 1-HOMEOPATHIC, 2-COSMETICS, etc.)
@@ -1732,7 +2260,8 @@ exports.getWHCategorySalesReport = async (req, res) => {
             returnValue: Math.round((totalReturnValue + Number.EPSILON) * 100) / 100,
             netGstValue: Math.round((totalNetGst + Number.EPSILON) * 100) / 100,
             netSaleValue: Math.round((totalNetSaleValue + Number.EPSILON) * 100) / 100,
-            costOfNetSale: Math.round((totalCostOfNetSale + Number.EPSILON) * 100) / 100
+            costOfNetSale: Math.round((totalCostOfNetSale + Number.EPSILON) * 100) / 100,
+            profit: Math.round((totalProfit + Number.EPSILON) * 100) / 100
         };
 
         const responsePayload = {
@@ -1741,8 +2270,9 @@ exports.getWHCategorySalesReport = async (req, res) => {
             fromDate: formatReportDate(start),
             toDate: formatReportDate(end),
             generatedAt: formatReportDate(new Date()),
-            salesCount: sales.length,
-            returnsCount: returns.length,
+            salesCount: filteredSales.length,
+            returnsCount: filteredReturns.length,
+            filters: reportFilters,
             rows,
             totals
         };

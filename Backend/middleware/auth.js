@@ -2,10 +2,26 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { SERVER_BOOT_ID } = require('../utils/bootId');
 
+const isAllowedSuperAdminPath = (req) => {
+  const path = req.originalUrl.split('?')[0].replace(/\/+$/, '');
+  return [
+    '/api/v1/auth/me',
+    '/api/v1/auth/logout',
+    '/api/v1/access-parameters',
+    '/api/v1/access-parameters/options'
+  ].includes(path);
+};
+
 // Protect routes
 exports.protect = async (req, res, next) => {
   // If req.user is already set (e.g. by verifyApiKey), skip standard check
   if (req.user) {
+    if (req.user.isSuperAdmin && !isAllowedSuperAdminPath(req)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Super-admin accounts are restricted to Access Parameters.'
+      });
+    }
     return next();
   }
   let token;
@@ -54,6 +70,13 @@ exports.protect = async (req, res, next) => {
     // Check if user is active
     if (!req.user.isActive) {
       return res.status(401).json({ success: false, message: 'User account is deactivated' });
+    }
+
+    if (req.user.isSuperAdmin && !isAllowedSuperAdminPath(req)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Super-admin accounts are restricted to Access Parameters.'
+      });
     }
 
     next();

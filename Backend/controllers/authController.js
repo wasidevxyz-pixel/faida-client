@@ -19,6 +19,7 @@ const buildUserResponse = (user, finalizedRights = {}) => ({
   name: user.name,
   email: user.email,
   role: user.role,
+  isSuperAdmin: user.isSuperAdmin === true,
   branch: user.branch,
   department: user.department,
   group: user.groupId,

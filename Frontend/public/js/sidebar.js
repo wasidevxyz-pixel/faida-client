@@ -1218,6 +1218,7 @@ if (typeof SidebarNavigation === 'undefined') {
             // (Moved loadCompanyLogo call to end of function to ensure DOM elements exist)
 
             const menuItems = [
+                { id: 'access-parameters', icon: 'fa-sliders', label: 'Access Parameters', link: '/access-parameters', permission: '' },
                 {
                     id: 'main', icon: 'fa-home', label: 'Home & Overview', permission: 'dashboard',
                     children: [
@@ -1696,6 +1697,14 @@ if (typeof SidebarNavigation === 'undefined') {
             const user = this.getCurrentUser();
             if (!user) {
                 console.warn('Sidebar: No user found in LocalStorage.');
+                return;
+            }
+
+            if (user.isSuperAdmin === true) {
+                document.querySelectorAll('.sidebar-menu > ul > li').forEach((item) => {
+                    const accessParametersLink = item.querySelector('a[href="/access-parameters"]');
+                    if (!accessParametersLink) item.style.setProperty('display', 'none', 'important');
+                });
                 return;
             }
 

@@ -148,9 +148,8 @@ function initReportsHub() {
     // Get user and rights
     const user = JSON.parse(localStorage.getItem('user')) || {};
     const rights = user.rights || {};
-    const isAdmin = user.role === 'admin';
 
-    console.log('Reports Hub: Checking Rights for', user.name, 'isAdmin:', isAdmin);
+    console.log('Reports Hub: Checking Rights for', user.name);
     console.log('Rights keys found:', Object.keys(rights).length);
 
     let html = '<div class="row">';
@@ -159,7 +158,6 @@ function initReportsHub() {
     reportCategories.forEach(category => {
         const catId = category.title.toLowerCase().replace(/\s+/g, '-');
         const authorizedReports = category.reports.filter(r => {
-            if (isAdmin) return true;
             const right = rights[r.permission];
             return right === true || right === 'true';
         });

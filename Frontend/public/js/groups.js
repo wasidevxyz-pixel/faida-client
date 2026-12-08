@@ -1,7 +1,13 @@
 // User Groups - Behavioral Logic
 let allGroups = [];
+let enabledGroupRights = null;
 
 document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('#permissionsTree input[type="checkbox"]').forEach((checkbox) => {
+        checkbox.disabled = true;
+    });
+    const saveButton = document.querySelector('button[onclick="saveGroup()"]');
+    if (saveButton) saveButton.disabled = true;
     fetchGroups();
 
     // Keyboard Shortcuts
@@ -15,17 +21,62 @@ document.addEventListener('DOMContentLoaded', () => {
 
 async function fetchGroups() {
     try {
-        const response = await fetch('/api/v1/groups', {
-            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-        });
-        const result = await response.json();
-        if (result.success) {
-            allGroups = result.data;
-            renderGroupsTable();
+        const headers = { 'Authorization': `Bearer ${localStorage.getItem('token')}` };
+        const [groupsResponse, rightsResponse] = await Promise.all([
+            fetch('/api/v1/groups', { headers }),
+            fetch('/api/v1/access-parameters/options', { headers })
+        ]);
+        const [groupsResult, rightsResult] = await Promise.all([
+            groupsResponse.json(),
+            rightsResponse.json()
+        ]);
+        if (!groupsResponse.ok || !groupsResult.success) {
+            throw new Error(groupsResult.message || groupsResult.error || 'Unable to load groups.');
         }
+        if (!rightsResponse.ok || !rightsResult.success) {
+            throw new Error(rightsResult.message || rightsResult.error || 'Unable to load enabled group rights.');
+        }
+
+        allGroups = groupsResult.data;
+        enabledGroupRights = new Set(rightsResult.data.enabledRights);
+        applyEnabledGroupRights();
+        const saveButton = document.querySelector('button[onclick="saveGroup()"]');
+        if (saveButton) saveButton.disabled = false;
+        renderGroupsTable();
     } catch (error) {
         console.error('Error fetching groups:', error);
+        enabledGroupRights = null;
+        const saveButton = document.querySelector('button[onclick="saveGroup()"]');
+        if (saveButton) saveButton.disabled = true;
+        if (window.pageAccess) window.pageAccess.showError(error.message);
     }
+}
+
+function applyEnabledGroupRights() {
+    document.querySelectorAll('#permissionsTree input[type="checkbox"]').forEach((checkbox) => {
+        const item = checkbox.closest('li');
+        const label = item && item.querySelector(`label[for="${checkbox.id}"]`);
+        const enabled = enabledGroupRights.has(checkbox.id);
+        const hasChildren = item && item.querySelector(':scope > ul');
+        const hideControl = !enabled;
+        const hideItem = !enabled && !hasChildren;
+
+        checkbox.checked = enabled && checkbox.checked;
+        checkbox.disabled = !enabled;
+
+        if (hideControl) checkbox.style.setProperty('display', 'none', 'important');
+        else checkbox.style.removeProperty('display');
+
+        if (label) {
+            if (hideControl) label.style.setProperty('display', 'none', 'important');
+            else label.style.removeProperty('display');
+        }
+
+        if (item) {
+            if (hideItem) item.style.setProperty('display', 'none', 'important');
+            else item.style.removeProperty('display');
+        }
+    });
 }
 
 function renderGroupsTable() {
@@ -65,6 +116,10 @@ function editGroup(id) {
 
 async function saveGroup() {
     const saveBtn = document.querySelector('button[onclick="saveGroup()"]');
+    if (!enabledGroupRights) {
+        if (window.pageAccess) window.pageAccess.showError('Enabled group rights are not available. Reload the page and try again.');
+        return;
+    }
     const originalText = saveBtn.innerText;
 
     const id = document.getElementById('groupId').value;
@@ -85,13 +140,13 @@ async function saveGroup() {
     document.querySelectorAll('#permissionsTree input[type="checkbox"]').forEach(cb => {
         // Only collect leaves or specifically named keys
         // Use checked OR indeterminate (for parents with partial selection)
-        if (cb.checked) {
+        if (cb.checked && enabledGroupRights && enabledGroupRights.has(cb.id)) {
             rights[cb.id] = true;
 
             // Recursively ensure all parent levels are also marked as true
             let parent = cb.closest('ul')?.closest('li')?.querySelector('input[type="checkbox"]');
             while (parent && parent.id) {
-                rights[parent.id] = true;
+                if (enabledGroupRights.has(parent.id)) rights[parent.id] = true;
                 parent = parent.closest('ul')?.closest('li')?.querySelector('input[type="checkbox"]');
             }
         }

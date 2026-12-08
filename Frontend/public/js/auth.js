@@ -4,7 +4,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const expired = isTokenExpired();
 
     if (token && !expired) {
-        window.location.href = '/dashboard';
+        let user = null;
+        try { user = JSON.parse(localStorage.getItem('user') || 'null'); } catch (error) { console.error(error); }
+        window.location.href = user && user.isSuperAdmin ? '/access-parameters' : '/dashboard';
         return;
     }
 
@@ -74,7 +76,7 @@ async function handleLogin(e) {
 
             // Redirect to dashboard
             setTimeout(() => {
-                window.location.href = '/dashboard';
+                window.location.href = data.user && data.user.isSuperAdmin ? '/access-parameters' : '/dashboard';
             }, 1500);
         } else {
             showAlert(data.message || 'Login failed', 'error');

@@ -19,12 +19,23 @@
 
     async function checkRoutePermissionAsync() {
         const path = window.location.pathname.toLowerCase();
-        
-        const skipPaths = ['/', '/login', '/main'];
-        if (skipPaths.includes(path)) return;
-
         const userStr = localStorage.getItem('user');
         const token = localStorage.getItem('token');
+
+        if (userStr && token) {
+            try {
+                const currentUser = JSON.parse(userStr);
+                if (currentUser.isSuperAdmin && path !== '/access-parameters' && path !== '/login' && path !== '/') {
+                    window.location.replace('/access-parameters');
+                    return;
+                }
+            } catch (error) {
+                console.error('[GUARD] Unable to read the current user session:', error);
+            }
+        }
+
+        const skipPaths = ['/', '/login', '/main'];
+        if (skipPaths.includes(path)) return;
 
         if (!userStr || !token) return;
 

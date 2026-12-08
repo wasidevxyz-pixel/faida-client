@@ -77,6 +77,11 @@ exports.updateUser = asyncHandler(async (req, res, next) => {
     if (!user) {
         return next(new ErrorResponse(`User not found with id of ${req.params.id}`, 404));
     }
+    if (user.isSuperAdmin) {
+        return next(new ErrorResponse('The super-admin account cannot be changed through User Management.', 403));
+    }
+
+    delete fieldsToUpdate.isSuperAdmin;
 
     // Check for duplicate email if email is being changed
     if (fieldsToUpdate.email) {
@@ -119,6 +124,9 @@ exports.deleteUser = asyncHandler(async (req, res, next) => {
     if (!user) {
         return next(new ErrorResponse(`User not found with id of ${req.params.id}`, 404));
     }
+    if (user.isSuperAdmin) {
+        return next(new ErrorResponse('The super-admin account cannot be deleted through User Management.', 403));
+    }
 
     await user.deleteOne();
 
@@ -132,6 +140,14 @@ exports.deleteUser = asyncHandler(async (req, res, next) => {
 // @route   PUT /api/v1/users/:id/status
 // @access  Private/Admin
 exports.updateUserStatus = asyncHandler(async (req, res, next) => {
+    const existingUser = await User.findById(req.params.id);
+    if (!existingUser) {
+        return next(new ErrorResponse(`User not found with id of ${req.params.id}`, 404));
+    }
+    if (existingUser.isSuperAdmin) {
+        return next(new ErrorResponse('The super-admin account status cannot be changed through User Management.', 403));
+    }
+
     const user = await User.findByIdAndUpdate(
         req.params.id,
         { isActive: req.body.isActive },

@@ -1,6 +1,6 @@
 // Load route permission guard early (prevents unauthorized page access)
 // CRITICAL: Must load SYNCHRONOUSLY (not async) to block page access BEFORE rendering
-const PERM_GUARD_BUILD_VERSION = '20261024_v1';
+const PERM_GUARD_BUILD_VERSION = '20261207_v1';
 
 function loadPermissionMap() {
     if (window.getRequiredPermissionsForPath) {
@@ -120,7 +120,9 @@ function checkAuthentication() {
     if (path === '/' || path === '/login' || path.includes('login')) {
         // If already logged in, redirect to main page
         if (token && user) {
-            window.location.href = '/main';
+            let currentUser = null;
+            try { currentUser = JSON.parse(user); } catch (error) { console.error(error); }
+            window.location.href = currentUser && currentUser.isSuperAdmin ? '/access-parameters' : '/main';
         }
         return true;
     }
@@ -128,6 +130,16 @@ function checkAuthentication() {
     if (!token || !user) {
         redirectWithMessage('Please login to access this page');
         return false;
+    }
+
+    try {
+        const currentUser = JSON.parse(user);
+        if (currentUser.isSuperAdmin && path !== '/access-parameters') {
+            window.location.replace('/access-parameters');
+            return false;
+        }
+    } catch (error) {
+        console.error('Unable to read the current user session:', error);
     }
 
     // Check if token is expired

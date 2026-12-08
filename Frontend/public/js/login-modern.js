@@ -214,8 +214,8 @@
               localStorage.removeItem(SAVED_LOGIN_KEY);
             }
 
-            // Redirect smoothly to ERP Main Dashboard
-            window.location.href = '/main';
+            // Dedicated super-admin accounts only use the Access Parameters screen.
+            window.location.href = data.user && data.user.isSuperAdmin ? '/access-parameters' : '/main';
           } else {
             // Handle error messages from express-validator or auth controller
             let errorMsg = 'Invalid credentials. Please verify your login details.';

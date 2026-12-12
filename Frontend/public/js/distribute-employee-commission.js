@@ -824,7 +824,7 @@ function generatePrintReport(doc) {
                 <button onclick="window.print()" style="padding: 6px 16px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">Print Now</button>
             </div>
             <div class="header">
-                <h2>D.Watson Group of Pharmacies</h2>
+                <h2>HK COSMETICS &amp; UG</h2>
                 <h4>Distribute Employee All Commission Sheet</h4>
             </div>
             <table class="meta-table">

@@ -563,7 +563,7 @@ namespace BarcodePrintingApp
             Font fontPrice = new Font("Arial Bold", 11f, FontStyle.Bold);
 
             // 1. Company Name (Top Center)
-            string comp = string.IsNullOrEmpty(item.CompanyName) ? "D.WATSON" : item.CompanyName;
+            string comp = string.IsNullOrEmpty(item.CompanyName) ? "HK COSMETICS & UG" : item.CompanyName;
             var compSize = g.MeasureString(comp, fontCompany);
             g.DrawString(comp, fontCompany, Brushes.Black, (width - compSize.Width) / 2, 1);
 

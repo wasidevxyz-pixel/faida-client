@@ -206,12 +206,12 @@ export default function LoginScreen({ onLoginSuccess }) {
       <ScrollView contentContainerStyle={styles.scrollContainer} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Image
-            source={require('../../assets/dwatson-logo.png')}
+            source={require('../../assets/hk-cosmetics-logo.jpeg')}
             style={styles.logoImage}
             resizeMode="contain"
           />
-          <Text style={styles.logoText}>BAS</Text>
-          <Text style={styles.subtitleText}>Bilal Accessories System</Text>
+          <Text style={styles.logoText}>HK COSMETICS & UG</Text>
+          <Text style={styles.subtitleText}>BAS ERP Mobile</Text>
         </View>
 
         <View style={styles.card}>
@@ -375,8 +375,8 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   logoImage: {
-    width: 84,
-    height: 84,
+    width: 140,
+    height: 94,
     marginBottom: 12,
     borderRadius: 16,
     backgroundColor: '#FFFFFF',

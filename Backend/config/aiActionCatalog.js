@@ -121,7 +121,7 @@ const actions = [
   { id: 'wh_customer_ledger_report.open', type: 'navigate', route: '/wh-customer-ledger-report', label: 'Wh Customer Ledger Report', rights: ['wh_customer_ledger_rpt'] },
   { id: 'wh_customer_balance_report.open', type: 'navigate', route: '/wh-customer-balance-report', label: 'Wh Customer Balance Report', rights: ['wh_customer_balance_rpt'] },
   { id: 'wh_item_ledger_report.open', type: 'navigate', route: '/wh-item-ledger-report', label: 'Wh Item Ledger Report', rights: ['wh_item_ledger_rpt'] },
-  { id: 'wh_stock_activity_report.open', type: 'navigate', route: '/wh-stock-activity-report', label: 'Wh Stock Activity Report', rights: ['wh_stock_activity_rpt'] },
+  { id: 'wh_stock_activity_report.open', type: 'navigate', route: '/wh-stock-activity-report', label: 'Warehouse Stock Movement Report', rights: ['wh_stock_activity_rpt'] },
   { id: 'dept_wise_report.open', type: 'navigate', route: '/dept-wise-report', label: 'Dept Wise Report', rights: ['dept_wise_report_link'] },
   { id: 'sub_dept_wise_report.open', type: 'navigate', route: '/sub-dept-wise-report', label: 'Sub Dept Wise Report', rights: ['sub_dept_wise_report_link'] },
   { id: 'shop_date_wise_sale_report.open', type: 'navigate', route: '/shop-date-wise-sale-report', label: 'Shop Date Wise Sale Report', rights: ['shop_date_wise_sale_link'] },

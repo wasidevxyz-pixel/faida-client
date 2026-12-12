@@ -42,8 +42,6 @@
         try {
             const user = JSON.parse(userStr);
 
-            if (user.role === 'admin' || user.role === 'administrator' || user.role === 'superadmin') return;
-
             const requiredPermission = getPermissionForPath(path);
             if (!requiredPermission) return;
 

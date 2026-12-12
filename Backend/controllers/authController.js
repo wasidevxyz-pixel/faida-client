@@ -416,7 +416,7 @@ exports.getSessions = async (req, res) => {
       },
       {
         id: 'sess_mob_' + req.user.id.toString().substring(0, 6),
-        device: 'D. Watson Mobile Companion',
+        device: 'HK COSMETICS & UG Mobile Companion',
         platform: 'Android / iOS (React Native Expo)',
         browser: 'Mobile Scanner Client',
         ip: '10.0.4.18',

@@ -139,10 +139,12 @@
         { path: '/closing-sheet', title: 'Closing Sheet', icon: 'fas fa-cash-register', category: 'Daily Reconciliation' }
       ];
 
-      // Merge defaults if user has fewer than 4 recent visits
-      const mergedScreens = Array.isArray(screens) && screens.length > 0 ? screens : [];
+      // Remove screens whose route permissions are not granted before filling the quick links.
+      const mergedScreens = Array.isArray(screens)
+        ? screens.filter(screen => screen && hasPathAccess(screen.path, user))
+        : [];
       defaultScreens.forEach(def => {
-        if (mergedScreens.length < 4 && !mergedScreens.some(s => s.path === def.path)) {
+        if (mergedScreens.length < 4 && hasPathAccess(def.path, user) && !mergedScreens.some(s => s.path === def.path)) {
           mergedScreens.push(def);
         }
       });
@@ -258,12 +260,10 @@
       { title: 'Download Center', path: '/download-center', category: 'Tools & Utilities', icon: 'fas fa-cloud-arrow-down', permission: '', keywords: 'download center exports reports zip files' }
     ];
 
-    // STRICT PERMISSION CHECK: Only show screens explicitly granted to currentUser
+    // Permission checks use the same route map as direct page navigation.
     function hasScreenAccess(perm, user) {
       if (!perm) return true;
       if (!user) return false;
-      const role = String(user.role || '').toLowerCase();
-      if (role === 'admin' || role === 'administrator' || role === 'superadmin' || user.isAdmin === true) return true;
       const rights = user.rights || {};
       if (Array.isArray(perm)) {
         return perm.some(p => rights[p] === true || rights[p] === 'true');
@@ -271,11 +271,16 @@
       return rights[perm] === true || rights[perm] === 'true';
     }
 
+    function hasPathAccess(path, user) {
+      if (!path || typeof window.getRequiredPermissionsForPath !== 'function') return false;
+      const normalizedPath = String(path).split('?')[0].toLowerCase();
+      const requiredPermission = window.getRequiredPermissionsForPath(normalizedPath);
+      return requiredPermission ? hasScreenAccess(requiredPermission, user) : false;
+    }
+
     // Check if user has permission to search live items
     function canAccessItems(user) {
       if (!user) return false;
-      const role = String(user.role || '').toLowerCase();
-      if (role === 'admin' || role === 'administrator' || role === 'superadmin' || user.isAdmin === true) return true;
       const itemPerms = ['wh_item', 'wh_sale', 'wh_purchase', 'items', 'wh_item_ledger_rpt'];
       return itemPerms.some(p => hasScreenAccess(p, user));
     }
@@ -283,8 +288,6 @@
     // Check if user has permission to search live customers
     function canAccessCustomers(user) {
       if (!user) return false;
-      const role = String(user.role || '').toLowerCase();
-      if (role === 'admin' || role === 'administrator' || role === 'superadmin' || user.isAdmin === true) return true;
       const custPerms = ['wh_customer', 'wh_sale', 'wh_customer_ledger_rpt'];
       return custPerms.some(p => hasScreenAccess(p, user));
     }
@@ -384,7 +387,7 @@
 
     function showQuickLaunch() {
       if (!searchDropdown) return;
-      const allowed = DASHBOARD_SCREENS_CATALOG.filter(s => hasScreenAccess(s.permission, currentUser));
+      const allowed = DASHBOARD_SCREENS_CATALOG.filter(s => hasPathAccess(s.path, currentUser));
       const quickScreens = allowed.slice(0, 6);
       renderSearchResults({
         screens: quickScreens,
@@ -404,7 +407,7 @@
       const q = trimmed.toLowerCase();
       // Filter screens strictly with permissions
       const matchedScreens = DASHBOARD_SCREENS_CATALOG.filter(s => {
-        if (!hasScreenAccess(s.permission, currentUser)) return false;
+        if (!hasPathAccess(s.path, currentUser)) return false;
         return s.title.toLowerCase().includes(q) ||
                s.category.toLowerCase().includes(q) ||
                (s.keywords && s.keywords.toLowerCase().includes(q));

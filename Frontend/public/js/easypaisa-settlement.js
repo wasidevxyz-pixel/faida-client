@@ -1,6 +1,6 @@
 /**
  * EasyPaisa Executive Settlement & Reconciliation Controller
- * D.Watson Group of Pharmacies — ERP Platform
+ * HK COSMETICS & UG — ERP Platform
  */
 
 const state = {
@@ -1936,7 +1936,7 @@ function exportExcel() {
             const rows = [];
 
             // Title Block (matching screen header)
-            rows.push(['D.WATSON GROUP OF PHARMACIES']);
+            rows.push(['HK COSMETICS & UG']);
             rows.push(['EASYPAISA RECONCILIATION & SETTLEMENT STATEMENT']);
             rows.push([`Period: ${formatDisplayDate(state.startDate)} to ${formatDisplayDate(state.endDate)} | Branch: ${state.branch} | Department: ${state.department}`]);
             rows.push([`Generated On: ${new Date().toLocaleString()} | User: ${document.getElementById('userName')?.textContent || 'User'} | Status: Confidential Audit`]);
@@ -2095,7 +2095,7 @@ function exportExcel() {
             XLSX.utils.book_append_sheet(wb, ws, 'Reconciliation Summary');
         } else if (state.currentView === 'department') {
             const rows = [];
-            rows.push(['D.WATSON GROUP OF PHARMACIES']);
+            rows.push(['HK COSMETICS & UG']);
             rows.push(['EASYPAISA DEPARTMENT BREAKDOWN']);
             rows.push([`Period: ${state.startDate} to ${state.endDate}`]);
             rows.push([]);
@@ -2108,7 +2108,7 @@ function exportExcel() {
             XLSX.utils.book_append_sheet(wb, ws, 'Department Breakdown');
         } else {
             const rows = [];
-            rows.push(['D.WATSON GROUP OF PHARMACIES']);
+            rows.push(['HK COSMETICS & UG']);
             rows.push(['EASYPAISA COUNTER SLIPS AUDIT DETAIL']);
             rows.push([`Period: ${state.startDate} to ${state.endDate}`]);
             rows.push([]);

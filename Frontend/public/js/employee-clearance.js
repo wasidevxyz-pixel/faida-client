@@ -448,7 +448,7 @@ function generatePrintWindow(data) {
         <body>
             <div class="container">
                 <div class="header">
-                    <h1>Dwatson</h1>
+                    <h1>HK COSMETICS &amp; UG</h1>
                     <p>Islamabad | 051-5895662</p>
                     <p>Employee Clearance & Settlement Slip</p>
                 </div>

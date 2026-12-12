@@ -1,4 +1,4 @@
-"""D.WATSON local AI Brain.
+"""HK COSMETICS & UG local AI Brain.
 
 This service deliberately contains no MongoDB client and no ERP credentials.
 Node.js is the only approved gateway to ERP data and actions.
@@ -14,7 +14,7 @@ import httpx
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="D.WATSON AI Brain", version="0.1.0")
+app = FastAPI(title="HK COSMETICS & UG AI Brain", version="0.1.0")
 MAX_CONTEXT_MESSAGES = 12
 conversations: dict[str, list[dict[str, str]]] = {}
 

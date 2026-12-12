@@ -866,7 +866,7 @@ function handlePrint() {
     // 1. Build Header
     let html = `
         <div class="print-header">
-            <h1>Dwatson</h1>
+            <h1>HK COSMETICS &amp; UG</h1>
             <h2>Branch: ${branchText}</h2>
             <h3>Employee Attendance Sheet</h3>
             <p style="font-size: 10pt; font-weight: bold; margin-top: 5px;">${dateRangeStr}</p>

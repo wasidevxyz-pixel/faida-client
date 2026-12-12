@@ -245,7 +245,7 @@ function generateEmployeeSheet(emp, attendance, fromStr, toStr) {
                  <span style="font-weight:bold;">(${branch})</span>
             </div>
              <div class="meta-box" style="flex:3; border-right:1px solid black; display:flex; flex-direction:column; justify-content:center;">
-                 <h1 style="margin:0; font-family:'Times New Roman'; font-size:1.5rem; font-weight:bold;">Dwatson</h1>
+                 <h1 style="margin:0; font-family:'Times New Roman'; font-size:1.5rem; font-weight:bold;">HK COSMETICS &amp; UG</h1>
                  <div style="font-size:0.9rem; font-weight:bold; text-decoration:underline;">Employee Attendance Sheet</div>
             </div>
             <div class="meta-box" style="flex:2;">

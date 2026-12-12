@@ -222,7 +222,7 @@ function renderReport(data) {
 
     let html = `
         <div class="print-header text-center mb-4 d-none d-print-block">
-            <h2 class="fw-bold mb-1">Dwatsons</h2>
+            <h2 class="fw-bold mb-1">HK COSMETICS &amp; UG</h2>
             <h4 class="mb-1">Cash Paid Salary Details</h4>
             <p class="mb-0 text-muted">Report Date: ${today.toLocaleDateString('en-GB')}</p>
             <div class="mt-2 fw-bold">${branchTitle}</div>

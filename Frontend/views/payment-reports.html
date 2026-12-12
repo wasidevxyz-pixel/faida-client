@@ -616,7 +616,7 @@
                 <img id="printCompanyLogo" src="" alt="Logo" style="max-height: 80px; display: none;">
             </div>
             <div class="print-company-section">
-                <h2 id="printCompanyName" style="margin: 0; color: #1e4c8c; font-weight: 800;">D.Watson Group</h2>
+                <h2 id="printCompanyName" style="margin: 0; color: #1e4c8c; font-weight: 800;">HK COSMETICS &amp; UG</h2>
                 <p id="printCompanyInfo" style="margin: 0; font-size: 0.8rem; color: #64748b;"></p>
             </div>
             <div class="print-meta-section">
@@ -846,7 +846,7 @@
 
                 if (result.success && result.data) {
                     const settings = result.data;
-                    document.getElementById('printCompanyName').textContent = settings.companyName || 'D.Watson Group Of Pharmacies';
+                    document.getElementById('printCompanyName').textContent = settings.companyName || 'HK COSMETICS & UG';
                     document.getElementById('printCompanyInfo').textContent = settings.address || '';
 
                     if (settings.logo) {

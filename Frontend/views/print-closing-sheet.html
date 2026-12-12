@@ -272,8 +272,8 @@
                 <div class="report-header">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
-                            ${company.logo ? `<img src="${company.logo}" class="company-logo" alt="Logo">` : ''}
-                            <h3 class="mt-2 mb-0">${company.companyName || 'My Company'}</h3>
+                            ${company.logo ? `<img src="${company.logo}" class="company-logo" alt="Company logo">` : ''}
+                            <h3 class="mt-2 mb-0">${company.companyName || 'HK COSMETICS & UG'}</h3>
                             <p class="text-muted mb-0">${company.address || ''}</p>
                         </div>
                         <div class="text-end">
@@ -434,7 +434,7 @@
 
                 <div class="text-center mt-4 text-muted small">
                     <p class="mb-0">Generated on ${new Date().toLocaleString()}</p>
-                    <p class="mb-0">${company.companyName || 'My Company'} - Closing Sheet Report</p>
+                    <p class="mb-0">${company.companyName || 'HK COSMETICS & UG'} - Closing Sheet Report</p>
                 </div>
             `;
 

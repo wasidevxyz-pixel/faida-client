@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (from || to) {
     const notice = document.createElement('div');
     notice.className = 'alert alert-info py-2 mx-3 mt-2 mb-0';
-    notice.textContent = `D.WATSON prepared the date range: ${startDate} to ${endDate}. Select Load/Generate to run the report.`;
+    notice.textContent = `HK COSMETICS & UG prepared the date range: ${startDate} to ${endDate}. Select Load/Generate to run the report.`;
     document.body.prepend(notice);
   }
 });

@@ -19,6 +19,11 @@ const {
     getWHCategorySalesReport
 } = require('../controllers/whSaleController');
 const { protect, authorize } = require('../middleware/auth');
+const {
+    getWHPOSSalesReturnsReport,
+    getWHPOSCategorySalesReport,
+    getWHPOSItemSalesReport
+} = require('../controllers/whPOSReportController');
 
 router.get('/next-number', protect, getNextInvoiceNumber);
 
@@ -37,6 +42,9 @@ router.put('/pos-return-queue/sale/:saleId', protect, authorize('admin', 'admini
 router.put('/pos-return-queue/:returnId/sale', protect, authorize('admin', 'administrator', 'superadmin'), editPendingWHPOSReturnSale);
 router.post('/pos-return-queue/:id/:action', protect, authorize('admin', 'administrator', 'superadmin', 'wh_pos_return_approve'), reviewWHPOSReturn);
 router.get('/reports/category-net-sales', protect, authorize('wh_pos_sale', 'wh_sale', 'view_reports', 'admin'), getWHCategorySalesReport);
+router.get('/reports/pos-sales-returns', protect, authorize('pos_sales_returns_report'), getWHPOSSalesReturnsReport);
+router.get('/reports/pos-category-sales', protect, authorize('pos_category_sales_report'), getWHPOSCategorySalesReport);
+router.get('/reports/pos-item-sales', protect, authorize('pos_item_sales_report'), getWHPOSItemSalesReport);
 
 router.route('/:id')
     .get(protect, getWHSale)

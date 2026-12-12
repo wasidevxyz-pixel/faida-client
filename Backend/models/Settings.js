@@ -1,5 +1,15 @@
 const mongoose = require('mongoose');
 
+const DEFAULT_COMPANY_NAME = 'HK COSMETICS & UG';
+const DEFAULT_COMPANY_LOGO = '/img/hk-cosmetics-logo.jpeg';
+
+function isLegacyCompanyName(name) {
+  const companyName = String(name || '').trim();
+  return /^d[\s.-]*watsons?\b/i.test(companyName) ||
+    /^h\s*&\s*k(?:\s+cosmetics(?:\s*&\s*ug)?)?$/i.test(companyName) ||
+    ['Default Company', 'Your Company Name'].includes(companyName);
+}
+
 const settingsSchema = new mongoose.Schema({
   companyName: {
     type: String,
@@ -361,9 +371,14 @@ settingsSchema.statics.getSettings = async function () {
   if (!settings) {
     // Create default settings if none exist
     settings = new this({
-      companyName: 'Default Company',
+      companyName: DEFAULT_COMPANY_NAME,
+      logo: DEFAULT_COMPANY_LOGO,
       createdBy: '000000000000000000000000' // Default admin user
     });
+    await settings.save();
+  } else if (isLegacyCompanyName(settings.companyName)) {
+    settings.companyName = DEFAULT_COMPANY_NAME;
+    if (!settings.logo) settings.logo = DEFAULT_COMPANY_LOGO;
     await settings.save();
   }
 
@@ -373,20 +388,24 @@ settingsSchema.statics.getSettings = async function () {
 // Static method to update settings
 settingsSchema.statics.updateSettings = async function (updateData, userId) {
   const settings = await this.getSettings();
+  const updates = { ...updateData };
+  if (isLegacyCompanyName(updates.companyName)) {
+    updates.companyName = DEFAULT_COMPANY_NAME;
+  }
 
   // Explicitly update new fields to ensure they are captured
-  if (updateData.city !== undefined) settings.city = updateData.city;
-  if (updateData.state !== undefined) settings.state = updateData.state;
-  if (updateData.postalCode !== undefined) settings.postalCode = updateData.postalCode;
-  if (updateData.pan !== undefined) settings.pan = updateData.pan;
-  if (updateData.taxNumber !== undefined) settings.taxNumber = updateData.taxNumber;
-  if (updateData.cgstRate !== undefined) settings.cgstRate = updateData.cgstRate;
-  if (updateData.sgstRate !== undefined) settings.sgstRate = updateData.sgstRate;
-  if (updateData.igstRate !== undefined) settings.igstRate = updateData.igstRate;
-  if (updateData.cessRate !== undefined) settings.cessRate = updateData.cessRate;
-  if (updateData.enableReverseCharge !== undefined) settings.enableReverseCharge = updateData.enableReverseCharge;
+  if (updates.city !== undefined) settings.city = updates.city;
+  if (updates.state !== undefined) settings.state = updates.state;
+  if (updates.postalCode !== undefined) settings.postalCode = updates.postalCode;
+  if (updates.pan !== undefined) settings.pan = updates.pan;
+  if (updates.taxNumber !== undefined) settings.taxNumber = updates.taxNumber;
+  if (updates.cgstRate !== undefined) settings.cgstRate = updates.cgstRate;
+  if (updates.sgstRate !== undefined) settings.sgstRate = updates.sgstRate;
+  if (updates.igstRate !== undefined) settings.igstRate = updates.igstRate;
+  if (updates.cessRate !== undefined) settings.cessRate = updates.cessRate;
+  if (updates.enableReverseCharge !== undefined) settings.enableReverseCharge = updates.enableReverseCharge;
 
-  Object.assign(settings, updateData);
+  Object.assign(settings, updates);
   settings.updatedBy = userId;
 
   return await settings.save();

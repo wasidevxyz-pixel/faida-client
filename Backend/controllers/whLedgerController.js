@@ -500,9 +500,9 @@ exports.getWHStockActivity = asyncHandler(async (req, res) => {
         if (lastLogBefore) {
             opening = lastLogBefore.newQty;
         } else {
-            const anyLog = await WHStockLog.findOne({ item: item._id });
-            if (anyLog) {
-                opening = 0;
+            const firstLog = await WHStockLog.findOne({ item: item._id }).sort({ date: 1, createdAt: 1 });
+            if (firstLog) {
+                opening = Number(firstLog.previousQty) || 0;
             } else {
                 opening = item.stock && item.stock.length > 0 ? item.stock[0].opening : 0;
             }
@@ -533,11 +533,11 @@ exports.getWHStockActivity = asyncHandler(async (req, res) => {
         }, 0);
 
         const netReturns = salesReturns - purchaseReturns;
-        const closing = opening + purchases - sales + netReturns + adjustments;
+        const closing = opening + purchases - sales + salesReturns - purchaseReturns + adjustments;
 
         // Apply filters (skip if searching specific item)
         if (!search) {
-            if (criteria === 'active' && purchases === 0 && sales === 0 && netReturns === 0 && adjustments === 0 && opening === 0) continue;
+            if (criteria === 'active' && purchases === 0 && sales === 0 && salesReturns === 0 && purchaseReturns === 0 && adjustments === 0 && opening === 0) continue;
             if (criteria === 'zero_stock' && closing !== 0) continue;
             if (criteria === 'non_zero' && closing === 0) continue;
         }
@@ -551,6 +551,8 @@ exports.getWHStockActivity = asyncHandler(async (req, res) => {
             opening,
             purchases,
             sales,
+            salesReturns,
+            purchaseReturns,
             returns: netReturns,
             adjustments,
             closing

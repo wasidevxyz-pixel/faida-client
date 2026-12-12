@@ -307,7 +307,7 @@ namespace BarcodePrintingApp
                 Name = "txtCompany",
                 Width = 171,
                 Location = new Point(235, 110),
-                Text = string.IsNullOrEmpty(_config.CompanyHeader) ? "D Watson Pharmacy & Super Sto" : _config.CompanyHeader,
+                Text = string.IsNullOrEmpty(_config.CompanyHeader) ? "HK COSMETICS & UG" : _config.CompanyHeader,
                 Font = new Font("Segoe UI", 9F)
             };
             txtCompany.TextChanged += (s, e) => {
@@ -741,7 +741,7 @@ namespace BarcodePrintingApp
                 Name = "TRIMETABOL SYP 150ML",
                 Code = "143219",
                 Barcode = "143219",
-                CompanyName = string.IsNullOrWhiteSpace(_config.CompanyHeader) ? "D Watson Pharmacy & Super Sto" : _config.CompanyHeader,
+                CompanyName = string.IsNullOrWhiteSpace(_config.CompanyHeader) ? "HK COSMETICS & UG" : _config.CompanyHeader,
                 Price = 235.00m,
                 Qty = 1
             };
@@ -782,7 +782,7 @@ namespace BarcodePrintingApp
             float topOffset = _config.TopOffsetMm * 3.937f;
 
             // 1. Company / Store Name (Top Center - Always Constant Store Header)
-            string comp = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "D Watson Pharmacy & Super Sto";
+            string comp = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "HK COSMETICS & UG";
             var compSize = g.MeasureString(comp, fontCompany);
             float compX = Math.Max(2f, (width - compSize.Width) / 2f);
             float compY = topOffset + Math.Max(2f, height * 0.035f);
@@ -916,7 +916,7 @@ namespace BarcodePrintingApp
                         Name = activeItem.Name,
                         Code = activeItem.Code,
                         Barcode = activeItem.Barcode,
-                        CompanyName = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "D.WATSON",
+                        CompanyName = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "HK COSMETICS & UG",
                         Price = activeItem.Price,
                         Qty = 1
                     }
@@ -1082,7 +1082,7 @@ namespace BarcodePrintingApp
                                 Name = item.name,
                                 Code = item.itemsCode,
                                 Barcode = item.barcode,
-                                CompanyName = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "D Watson Pharmacy & Super Sto",
+                                CompanyName = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "HK COSMETICS & UG",
                                 Price = item.retailPrice,
                                 Qty = qty
                             });
@@ -1203,7 +1203,7 @@ namespace BarcodePrintingApp
                         Name = resName,
                         Code = resCode,
                         Barcode = resBarcode,
-                        CompanyName = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "D Watson Pharmacy & Super Sto",
+                        CompanyName = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "HK COSMETICS & UG",
                         Price = resPrice,
                         Qty = 1
                     });
@@ -1216,7 +1216,7 @@ namespace BarcodePrintingApp
                         Name = item.name,
                         Code = item.itemsCode,
                         Barcode = item.barcode,
-                        CompanyName = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "D Watson Pharmacy & Super Sto",
+                        CompanyName = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "HK COSMETICS & UG",
                         Price = item.retailPrice,
                         Qty = 1
                     });
@@ -1262,7 +1262,7 @@ namespace BarcodePrintingApp
                         // Open selected invoice's items: clear queue and load all invoice items
                         _printList.Clear();
 
-                        string storeHeader = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "D Watson Pharmacy & Super Sto";
+                        string storeHeader = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "HK COSMETICS & UG";
 
                         foreach (var pItem in purchase.items)
                         {
@@ -1356,7 +1356,7 @@ namespace BarcodePrintingApp
                         Name = item.name,
                         Code = item.itemsCode,
                         Barcode = item.barcode,
-                        CompanyName = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "D Watson Pharmacy & Super Sto",
+                        CompanyName = !string.IsNullOrWhiteSpace(_config.CompanyHeader) ? _config.CompanyHeader : "HK COSMETICS & UG",
                         Price = item.retailPrice,
                         Qty = 1
                     });

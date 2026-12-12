@@ -508,10 +508,13 @@ window.getGlobalBranches = async function getGlobalBranches() {
     if (!token) return [];
 
     try {
+        const userData = JSON.parse(localStorage.getItem('user')) || {};
+        if (userData.isSuperAdmin === true) return [];
+
         // 1. GET RAW DATA (From Memory Cache or Fresh Fetch)
-        let rawData = null;
+        let rawData = [];
         if (window._globalBranchesRawCache && (Date.now() - window._globalBranchesRawCache.ts < 5 * 60 * 1000)) {
-            rawData = window._globalBranchesRawCache.data;
+            rawData = Array.isArray(window._globalBranchesRawCache.data) ? window._globalBranchesRawCache.data : [];
         } else {
             let res = await window.cachedFetch('/api/v1/stores', {
                 headers: { 'Authorization': `Bearer ${token}` }
@@ -524,13 +527,12 @@ window.getGlobalBranches = async function getGlobalBranches() {
             }
 
             if (res && res.success && res.data) {
-                rawData = res.data;
+                rawData = Array.isArray(res.data) ? res.data : [];
                 window._globalBranchesRawCache = { ts: Date.now(), data: rawData };
             }
         }
 
         // 2. APPLY SECURITY FILTER
-        const userData = JSON.parse(localStorage.getItem('user')) || {};
         const userRole = (userData.role || '').toLowerCase();
         const userBranchRaw = (userData.branch || '').toString().trim();
 
@@ -700,9 +702,11 @@ if (typeof SidebarNavigation === 'undefined') {
 
             // Defer branch pre-fetch — only needed when user opens a page with branch dropdown.
             // Pre-fetch after 15 seconds so data is warm when needed.
-            setTimeout(() => {
-                window.getGlobalBranches().catch(e => console.warn('Sidebar: Branch pre-fetch failed', e));
-            }, 15000);
+            if (this.getCurrentUser()?.isSuperAdmin !== true) {
+                setTimeout(() => {
+                    window.getGlobalBranches().catch(e => console.warn('Sidebar: Branch pre-fetch failed', e));
+                }, 15000);
+            }
         }
 
         buildStandardHeader() {
@@ -1355,7 +1359,8 @@ if (typeof SidebarNavigation === 'undefined') {
             <div class="sidebar-header">
                 <i class="fas fa-bars text-white" style="cursor:pointer; font-size: 1.5rem;" id="sidebarToggleBtn"></i>
                 <div class="logo-container ms-2">
-                    <div class="logo-text d-none d-md-block">BAS</div>
+                    <img id="sidebarCompanyBrandLogo" src="" alt="Company Logo" class="sidebar-company-logo" style="display:none;">
+                    <div class="logo-text d-none d-md-block" id="sidebarCompanyName">Company</div>
                 </div>
                 <!-- Download Center notification popup disabled. -->
             </div>
@@ -2010,57 +2015,54 @@ if (typeof SidebarNavigation === 'undefined') {
 
         async loadCompanyLogo() {
             try {
-                const img = document.getElementById('sidebarCompanyLogo');
-                const defaultIcon = document.getElementById('defaultUserIcon');
-                if (!img) return;
+                const sidebarLogo = document.getElementById('sidebarCompanyLogo');
+                const brandLogo = document.getElementById('sidebarCompanyBrandLogo');
+                if (!sidebarLogo && !brandLogo) return;
+                if (this.getCurrentUser()?.isSuperAdmin === true) return;
 
-                // 1. Try to load from LocalStorage Cache first (Instant Load)
-                const cachedLogo = localStorage.getItem('companyLogo_cache');
-                if (cachedLogo) {
-                    img.src = cachedLogo;
-                    img.style.display = 'block';
-                    if (defaultIcon) defaultIcon.style.display = 'none';
-                }
-
-                // 2. Fetch from API to ensure it's up to date (Background Update)
+                localStorage.removeItem('companyLogo_cache');
                 const token = localStorage.getItem('token');
                 if (!token) return;
 
-                // Defer API verification — cached logo is already displayed instantly above.
-                // Wait 10 seconds before checking for updates to avoid competing with page load.
-                await new Promise(r => setTimeout(r, 10000));
-
                 const response = await fetch('/api/v1/settings', {
+                    cache: 'no-store',
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
-                if (response.ok) {
-                    const data = await response.json();
-                    const settings = data.data || data;
-                    if (settings.logo) {
-                        // Update cache if new
-                        if (settings.logo !== cachedLogo) {
-                            localStorage.setItem('companyLogo_cache', settings.logo);
-                            img.src = settings.logo;
-                            // On load handled by browser cache usually, but explicit sets help
-                            img.onload = () => {
-                                img.style.display = 'block';
-                                if (defaultIcon) defaultIcon.style.display = 'none';
-                            };
-                        } else {
-                            // Even if cached, ensure visibility just in case
-                            if (img.style.display === 'none') {
-                                img.style.display = 'block';
-                                if (defaultIcon) defaultIcon.style.display = 'none';
-                            }
-                        }
-                    }
-                }
+                if (!response.ok) throw new Error(`Company settings request failed (${response.status})`);
+                const data = await response.json();
+                this.applyCompanyBranding(data.data || data);
+
+                window.addEventListener('companySettings:updated', event => {
+                    this.applyCompanyBranding(event.detail || {});
+                });
             } catch (e) {
                 console.error('Failed to load sidebar logo', e);
             }
         }
 
+        applyCompanyBranding(settings) {
+            const logo = settings.logo || '';
+            const hasLogo = Boolean(logo);
+            [document.getElementById('sidebarCompanyLogo'), document.getElementById('sidebarCompanyBrandLogo')]
+                .filter(Boolean)
+                .forEach(img => {
+                    img.onerror = () => {
+                        img.style.display = 'none';
+                    };
+                    img.src = logo;
+                    img.style.display = hasLogo ? 'block' : 'none';
+                });
+
+            const defaultIcon = document.getElementById('defaultUserIcon');
+            if (defaultIcon) defaultIcon.style.display = hasLogo ? 'none' : 'block';
+
+            const companyName = document.getElementById('sidebarCompanyName');
+            if (companyName) companyName.textContent = settings.companyName || 'Company';
+        }
+
         initDownloadCenterAlerts() {
+            if (this.getCurrentUser()?.isSuperAdmin === true) return;
+
             // Check immediately on load/login
             setTimeout(() => this.checkBossDocuments(true), 1200);
 
@@ -2074,6 +2076,8 @@ if (typeof SidebarNavigation === 'undefined') {
         }
 
         async checkBossDocuments(isInitialLoad = false) {
+            if (this.getCurrentUser()?.isSuperAdmin === true) return;
+
             const token = localStorage.getItem('token');
             if (!token) return;
 

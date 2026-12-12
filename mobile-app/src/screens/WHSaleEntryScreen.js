@@ -22,7 +22,6 @@ import { colors } from '../theme/colors';
 import { haptic } from '../services/haptics';
 import CameraBarcodeScannerModal from '../components/common/CameraBarcodeScannerModal';
 import { printWHSaleInvoice } from '../services/printService';
-import { DWATSON_LOGO_BASE64 } from '../services/dwatsonLogo';
 
 const formatPKR = (val) => {
   return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(val || 0));
@@ -1730,7 +1729,7 @@ export default function WHSaleEntryScreen({ onBack, navigation }) {
                 <View style={styles.slipHeader}>
                   <View style={{ width: 110, justifyContent: 'center' }}>
                     <Image
-                      source={{ uri: DWATSON_LOGO_BASE64 }}
+                      source={require('../../assets/hk-cosmetics-logo.jpeg')}
                       style={styles.companyLogoImg}
                       resizeMode="contain"
                     />
@@ -1758,7 +1757,7 @@ export default function WHSaleEntryScreen({ onBack, navigation }) {
                 <View style={styles.slipDetailsGrid}>
                   <View style={styles.slipInfoCard}>
                     <Text style={styles.slipInfoLabel}>FROM: COMPANY DETAILS</Text>
-                    <Text style={styles.slipInfoVal}>D.Watson</Text>
+                    <Text style={styles.slipInfoVal}>HK COSMETICS & UG</Text>
                     <Text style={styles.slipInfoDesc}>
                       -{'\n'}
                       Phone: 051-8438111 | Email:{'\n'}

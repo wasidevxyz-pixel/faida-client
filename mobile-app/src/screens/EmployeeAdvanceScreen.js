@@ -142,7 +142,7 @@ export const generateAdvanceSlipHtml = (adv) => {
     <body>
       <div class="container">
         <div class="header">
-          <div class="title">DWATSON GROUP / BAS ERP</div>
+          <div class="title">HK COSMETICS &amp; UG</div>
           <div class="subtitle">${branchName} • Islamabad • Ph: 051-5895662</div>
           <div><span class="slip-title-box">${slipTitle}</span></div>
         </div>
@@ -832,7 +832,7 @@ export default function EmployeeAdvanceScreen({ route, navigation, onBack }) {
     const closeBal = Number(adv.balance !== undefined ? adv.balance : (isPay ? preBal + amount : preBal - amount));
 
     const slipMsg =
-`*DWATSON / BAS ERP*
+`*HK COSMETICS & UG*
 *${isPay ? '💸 EMPLOYEE ADVANCE PAYMENT SLIP' : '📥 ADVANCE RECOVERY RECEIPT'}*
 ━━━━━━━━━━━━━━━━━━━━
 📅 *Date:* ${dateStr}

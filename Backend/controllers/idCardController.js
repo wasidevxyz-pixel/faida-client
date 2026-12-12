@@ -1,6 +1,6 @@
 'use strict';
 /**
- * D.Watson Pharmacy — Employee ID Card Generator
+ * HK COSMETICS & UG — Employee ID Card Generator
  * CR80: 3.375 x 2.125 inches (243 x 153 pts)
  *
  * REFERENCE DESIGN:
@@ -31,7 +31,7 @@ const DARK     = rgb(0.08, 0.08, 0.08);
 const INK      = rgb(0.06, 0.06, 0.06);
 
 const ASSETS    = path.join(__dirname, '..', '..', 'assets');
-const LOGO_PATH = path.join(ASSETS, 'dwatson-logo.png');
+const LOGO_PATH = path.join(ASSETS, 'hk-cosmetics-logo.jpeg');
 const SIGN_PATH = path.join(ASSETS, 'authorized-sign.png');
 
 const fmt   = d => d ? new Date(d).toLocaleDateString('en-PK',{day:'2-digit',month:'short',year:'numeric'}) : 'N/A';
@@ -105,7 +105,7 @@ function drawShell(page, fonts, logoPng, titleText, empCode, R) {
   page.drawRectangle({x:0,    y:0, width:redW,   height:FOOTER_H, color:RED});
   page.drawRectangle({x:redW, y:0, width:W-redW, height:FOOTER_H, color:BLUE});
   // Helpline text in white (left side)
-  page.drawText('Helpline: 051-8438111  |  D.Watson Pharmacy Pvt. Ltd.', {
+  page.drawText('Helpline: 051-8438111  |  HK COSMETICS & UG', {
     x:6, y:7, size:4.8, font:regular, color:WHITE,
   });
   // Emp code gold (right side)
@@ -203,7 +203,7 @@ async function drawBack(page, fonts, emp, logoPng, qrPng, signPng) {
     x:8, y:bodyTop-12, size:7, font:bold, color:RED,
   });
   const notices = [
-    'Property of D.Watson Pharmacy',
+    'Property of HK COSMETICS & UG',
     'Return immediately if found',
     'Unauthorized use is prohibited',
     'Valid for one year',
@@ -281,7 +281,7 @@ exports.generateIdCard = async (req, res) => {
 
     const pdfDoc = await PDFDocument.create();
     pdfDoc.setTitle(`ID Card — ${emp.name}`);
-    pdfDoc.setAuthor('D.Watson Pharmacy');
+    pdfDoc.setAuthor('HK COSMETICS & UG');
 
     const bold    = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
     const regular = await pdfDoc.embedFont(StandardFonts.Helvetica);
@@ -307,7 +307,7 @@ exports.generateIdCard = async (req, res) => {
         `Joined: ${fmt(emp.joiningDate)}`,
         `Issued: ${fmt(emp.issueDate)}`,
         `Expiry: ${fmt(emp.expiryDate)}`,
-        `Company: D.Watson Pharmacy Pvt. Ltd.`,
+        `Company: HK COSMETICS & UG`,
         `Helpline: 051-8438111`,
       ].join('\n');
       const qrBuf = await fetchQr(qrData);

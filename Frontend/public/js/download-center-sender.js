@@ -113,7 +113,7 @@
     /**
      * Build full rendered HTML package with all page stylesheets, fonts, and print optimizations
     /**
-     * Intelligently detect report title while filtering out generic company names like "Dwatson"
+     * Intelligently detect report title while filtering out generic company names like "HK COSMETICS & UG"
      */
     function detectReportTitle(options = {}) {
         if (options.title && String(options.title).trim()) {
@@ -123,7 +123,7 @@
         const isGeneric = (t) => {
             if (!t) return true;
             const cleaned = t.trim().toLowerCase();
-            return /^(dwatson|d\.?\s*watson|dwatsons|bas|bas software|menu|dashboard|system|admin|all branches|logo)$/i.test(cleaned);
+            return /^(hk\s*cosmetics(?:\s*&\s*ug)?|dwatson|d\.?\s*watson|dwatsons|bas|bas software|menu|dashboard|system|admin|all branches|logo)$/i.test(cleaned);
         };
 
         // 1. Explicit report title elements
@@ -156,7 +156,7 @@
 
         // 4. Page document title
         let docTitle = document.title || '';
-        docTitle = docTitle.replace(/[-|]\s*(BAS\s*Software|BAS|Dwatson|ERP|D\.Watson).*$/i, '').trim();
+        docTitle = docTitle.replace(/[-|]\s*(BAS\s*Software|BAS|HK\s*COSMETICS(?:\s*&\s*UG)?|Dwatson|ERP|D\.Watson).*$/i, '').trim();
         if (docTitle && !isGeneric(docTitle) && docTitle.length > 2) {
             return docTitle;
         }

@@ -349,8 +349,7 @@
         <!-- HEADER -->
         <div class="header-section d-flex justify-content-between">
             <div style="width: 30%;">
-                <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-                    class="company-logo" id="compLogo" style="display: none;" onerror="this.style.display='none'">
+                <img src="" class="company-logo" id="compLogo" alt="Company Logo" style="display:none;">
             </div>
             <div style="flex: 1; text-align: center;" class="align-self-center">
                 <div
@@ -368,7 +367,7 @@
         <div class="details-grid">
             <div class="info-card">
                 <div class="info-label">From: Company Details</div>
-                <div class="info-value" id="compName">My Company Name</div>
+                <div class="info-value" id="compName">HK COSMETICS &amp; UG</div>
                 <div id="compDetails" class="small">
                     Address Line 1<br>
                     Phone: 000-00000<br>
@@ -481,17 +480,15 @@
                 const compData = (await compRes.json()).data || {};
 
                 // Set Company UI
-                document.getElementById('compName').textContent = compData.companyName || 'BAS Software';
+                document.getElementById('compName').textContent = compData.companyName || 'HK COSMETICS & UG';
                 document.getElementById('compDetails').innerHTML = `
                     ${compData.address || ''}<br>
                     Phone: ${compData.phone || ''} | Email: ${compData.email || ''}<br>
                     STRN: ${compData.taxNumber || 'N/A'} | NTN: ${compData.pan || 'N/A'}
                 `;
-                if (compData.logo) {
-                    const logoImg = document.getElementById('compLogo');
-                    logoImg.src = compData.logo;
-                    logoImg.style.display = 'block';
-                }
+                const companyLogo = document.getElementById('compLogo');
+                companyLogo.src = compData.logo || '';
+                companyLogo.style.display = compData.logo ? 'block' : 'none';
 
                 // 2. Fetch Document Data
                 let endpoint = '';

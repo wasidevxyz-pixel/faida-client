@@ -205,7 +205,7 @@ async function getNextWHPOSInvoiceNumber() {
         try {
             await WHPOSCounter.create({
                 _id: counterId,
-                value: Math.max(1000, Number(highestInvoice?.numericInvoiceNo || 0))
+                value: Math.max(0, Number(highestInvoice?.numericInvoiceNo || 0))
             });
         } catch (error) {
             if (error.code !== 11000) throw error;
@@ -1975,7 +1975,7 @@ exports.getWHCategorySalesReport = async (req, res) => {
 
         // Fetch company / store details
         let company = {
-            companyName: 'Pharmacy & Super Store',
+            companyName: 'HK COSMETICS & UG',
             address: 'Main Commercial Area',
             phone: '',
             email: '',
@@ -1991,7 +1991,7 @@ exports.getWHCategorySalesReport = async (req, res) => {
                 if (settings.phone) company.phone = settings.phone;
                 if (settings.email) company.email = settings.email;
                 if (settings.taxNumber) company.taxNumber = settings.taxNumber;
-                if (settings.logo) company.logo = settings.logo;
+                company.logo = settings.logo || '';
             }
         } catch (setErr) {
             // ignore fallback

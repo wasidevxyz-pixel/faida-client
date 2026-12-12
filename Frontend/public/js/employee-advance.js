@@ -539,7 +539,7 @@ async function printSlip(id) {
                 <body>
                     <div class="container">
                         <div class="header">
-                            <div class="title">Dwatson</div>
+                            <div class="title">HK COSMETICS &amp; UG</div>
                             <div class="subtitle">Islamabad</div>
                             <div class="subtitle">051-5895662, 1234567</div>
                             <div class="slip-title">Advance Payment Slip</div>

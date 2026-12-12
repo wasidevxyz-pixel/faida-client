@@ -44,6 +44,9 @@ function initReportsHub() {
                 { label: 'Sales Report', link: '/sales-report', permission: 'sales_report_link' },
                 { label: 'Sales Comparison', link: '/sales-comparison-report', permission: 'sales_comparison_link' },
                 { label: 'Date-Wise Sales', link: '/date-wise-sales-report', permission: 'date_wise_sales_link' },
+                { label: 'POS Invoice-Wise Sales & Returns', link: '/pos-sales-returns-report', permission: 'pos_sales_returns_report' },
+                { label: 'POS Category-Wise Net Sales', link: '/pos-category-sales-report', permission: 'pos_category_sales_report' },
+                { label: 'POS Item-Wise Net Sales', link: '/pos-item-sales-report', permission: 'pos_item_sales_report' },
                 { label: 'Payment Reports', link: '/payment-reports', permission: 'payment_reports_link' }
             ]
         },
@@ -54,9 +57,9 @@ function initReportsHub() {
             reports: [
                 { label: 'WH Customer Ledger Report', link: '/wh-customer-ledger-report', permission: 'wh_customer_ledger_rpt' },
                 { label: 'WH Customer Balance Report', link: '/wh-customer-balance-report', permission: 'wh_customer_balance_rpt' },
-                { label: 'WH Stock Position', link: '/wh-stock-position-report', permission: 'wh_stock_position_rpt' },
+                { label: 'Current WH Stock Position', link: '/wh-stock-position-report', permission: 'wh_stock_position_rpt' },
                 { label: 'WH Item Ledger', link: '/wh-item-ledger-report', permission: 'wh_item_ledger_rpt' },
-                { label: 'WH Stock Activity', link: '/wh-stock-activity-report', permission: 'wh_stock_activity_rpt' },
+                { label: 'WH Stock Movement Report', link: '/wh-stock-activity-report', permission: 'wh_stock_activity_rpt' },
                 { label: 'WH Stock Audit Report', link: '/stock-audit-report?type=wh', permission: 'wh_stock_audit' }
             ]
         },

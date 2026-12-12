@@ -101,10 +101,11 @@ async function createInitialData() {
     const settings = await Settings.findOne();
     if (!settings) {
         await Settings.create({
-            companyName: 'Your Company Name',
+            companyName: 'HK COSMETICS & UG',
+            logo: '/img/hk-cosmetics-logo.jpeg',
             createdBy: adminUser._id,
             company: {
-                name: 'Your Company Name',
+                name: 'HK COSMETICS & UG',
                 address: 'Your Address',
                 phone: 'Your Phone',
                 email: 'your@email.com',

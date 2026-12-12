@@ -338,7 +338,7 @@ function renderPrint(data, criteria, viewMode, from, to, branch, department) {
 
     const printHtml = `
         <div class="report-header">
-            <h1>D-WATSON GROUP OF PHARMACIES</h1>
+            <h1>HK COSMETICS &amp; UG</h1>
             <h2>${reportTitle}</h2>
             <div class="meta-subtitle">${branchLabel} &bull; ${periodLabel}</div>
             <div class="meta-info-bar">

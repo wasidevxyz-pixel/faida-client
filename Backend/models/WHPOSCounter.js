@@ -8,7 +8,7 @@ const whPOSCounterSchema = new mongoose.Schema({
     value: {
         type: Number,
         required: true,
-        default: 1000
+        default: 0
     }
 }, {
     versionKey: false

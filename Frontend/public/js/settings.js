@@ -218,13 +218,7 @@ function initSettingsPage() {
         removeBtn.addEventListener('click', () => {
             const fileInput = document.getElementById('companyLogo');
             if (fileInput) fileInput.value = '';
-            const prev = document.getElementById('logoPreview');
-            if (prev) {
-                prev.src = '';
-                prev.style.display = 'none';
-            }
-            const wrap = document.getElementById('logoPreviewContainer');
-            if (wrap) wrap.style.display = 'none';
+            setCompanyLogoPreview('');
         });
     }
 
@@ -291,21 +285,23 @@ function populateCompanySettings(data) {
     document.getElementById('companyGSTIN').value = settings.taxNumber || '';
     document.getElementById('companyPAN').value = settings.pan || '';
 
+    setCompanyLogoPreview(settings.logo);
+}
+
+function setCompanyLogoPreview(logo) {
     const logoPreview = document.getElementById('logoPreview');
     const logoContainer = document.getElementById('logoPreviewContainer');
-    if (settings.logo) {
-        if (logoPreview) {
-            logoPreview.src = settings.logo;
+    if (logoPreview) {
+        logoPreview.dataset.logoValue = logo || '';
+        if (logo) {
+            logoPreview.src = logo;
             logoPreview.style.display = 'block';
-        }
-        if (logoContainer) logoContainer.style.display = 'inline-flex';
-    } else {
-        if (logoPreview) {
-            logoPreview.src = '';
+        } else {
+            logoPreview.removeAttribute('src');
             logoPreview.style.display = 'none';
         }
-        if (logoContainer) logoContainer.style.display = 'none';
     }
+    if (logoContainer) logoContainer.style.display = logo ? 'inline-flex' : 'none';
 }
 
 // Populate invoice settings form
@@ -359,22 +355,7 @@ async function loadCompanySettings() {
             document.getElementById('companyGSTIN').value = settings.taxNumber || '';
             document.getElementById('companyPAN').value = settings.pan || '';
 
-            // Show logo if exists
-            const logoPreview = document.getElementById('logoPreview');
-            const logoContainer = document.getElementById('logoPreviewContainer');
-            if (settings.logo) {
-                if (logoPreview) {
-                    logoPreview.src = settings.logo;
-                    logoPreview.style.display = 'block';
-                }
-                if (logoContainer) logoContainer.style.display = 'inline-flex';
-            } else {
-                if (logoPreview) {
-                    logoPreview.src = '';
-                    logoPreview.style.display = 'none';
-                }
-                if (logoContainer) logoContainer.style.display = 'none';
-            }
+            setCompanyLogoPreview(settings.logo);
         }
     } catch (error) {
         console.error('Error loading company settings:', error);
@@ -466,11 +447,7 @@ async function handleCompanySubmit(e) {
 
         // Handle logo upload
         const logoPreview = document.getElementById('logoPreview');
-        if (logoPreview && logoPreview.style.display !== 'none' && logoPreview.src) {
-            formData.logo = logoPreview.src;
-        } else {
-            formData.logo = '';
-        }
+        formData.logo = logoPreview ? (logoPreview.dataset.logoValue || '') : '';
 
         const response = await fetch('/api/v1/settings', {
             method: 'PUT',
@@ -482,6 +459,10 @@ async function handleCompanySubmit(e) {
         });
 
         if (response.ok) {
+            const result = await response.json();
+            const settings = result.data || result;
+            setCompanyLogoPreview(settings.logo);
+            window.dispatchEvent(new CustomEvent('companySettings:updated', { detail: settings }));
             showSuccess('Company settings updated successfully');
         } else {
             throw new Error('Failed to update settings');
@@ -640,13 +621,7 @@ function handleLogoChange(e) {
                 ctx.drawImage(img, 0, 0, w, h);
                 const optimizedDataUrl = canvas.toDataURL(file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92);
 
-                const logoPreview = document.getElementById('logoPreview');
-                if (logoPreview) {
-                    logoPreview.src = optimizedDataUrl;
-                    logoPreview.style.display = 'block';
-                }
-                const logoContainer = document.getElementById('logoPreviewContainer');
-                if (logoContainer) logoContainer.style.display = 'inline-flex';
+                setCompanyLogoPreview(optimizedDataUrl);
             };
             img.src = event.target.result;
         };

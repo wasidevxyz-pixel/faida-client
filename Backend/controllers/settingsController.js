@@ -8,6 +8,7 @@ const crypto = require('crypto');
 exports.getSettings = asyncHandler(async (req, res) => {
   const settings = await Settings.getSettings();
 
+  res.set('Cache-Control', 'no-store');
   res.status(200).json({
     success: true,
     data: settings
@@ -117,6 +118,7 @@ exports.getCompanyInfo = asyncHandler(async (req, res) => {
     enableReverseCharge: settings.enableReverseCharge
   };
 
+  res.set('Cache-Control', 'no-store');
   res.status(200).json({
     success: true,
     data: companyInfo

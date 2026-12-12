@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>POS Item-Wise Net Sales - BAS</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/css/desktop-style.css" rel="stylesheet">
+    <link href="/css/sidebar.css" rel="stylesheet">
+    <style>
+        .report-container { padding: 18px; }
+        .filter-panel { background: linear-gradient(135deg, #1e4c8c 0%, #2c5ba9 100%); padding: 18px; border-radius: 12px; margin-bottom: 18px; color: white; }
+        .summary-card { border: 0; border-radius: 10px; box-shadow: 0 2px 8px rgba(15, 23, 42, .08); height: 100%; }
+        .summary-label { color: #64748b; font-size: .78rem; font-weight: 600; }
+        .summary-value { color: #172554; font-size: 1.2rem; font-weight: 700; }
+        .report-section { background: white; border-radius: 10px; padding: 16px; margin-top: 18px; }
+        .report-table-wrap { max-height: 65vh; overflow: auto; }
+        .report-table th { position: sticky; top: 0; z-index: 1; background: #f1f5f9; white-space: nowrap; }
+        @media print { #sidebar-container, .page-header, .filter-panel { display: none !important; } .main-content { margin: 0 !important; padding: 0 !important; } .report-container { padding: 0; } .report-table-wrap { max-height: none; overflow: visible; } }
+    </style>
+</head>
+
+<body>
+    <div id="sidebar-container"></div>
+    <div class="main-content">
+        <div class="page-header px-3">
+            <div class="d-flex align-items-center">
+                <i class="fas fa-bars me-3" id="sidebarToggle" style="cursor:pointer;"></i>
+                <h6 class="mb-0 fw-bold"><i class="fas fa-boxes me-2"></i>POS ITEM-WISE NET SALES</h6>
+            </div>
+        </div>
+        <main class="report-container" data-report-view="item">
+            <section class="filter-panel">
+                <div class="row g-3 align-items-end">
+                    <div class="col-sm-4 col-lg-3"><label for="filterFrom" class="form-label fw-semibold">From date</label><input id="filterFrom" type="date" class="form-control"></div>
+                    <div class="col-sm-4 col-lg-3"><label for="filterTo" class="form-label fw-semibold">To date</label><input id="filterTo" type="date" class="form-control"></div>
+                    <div class="col-sm-4 col-lg-3 d-flex gap-2">
+                        <button id="generateButton" class="btn btn-light fw-bold flex-fill" type="button"><i class="fas fa-sync-alt me-1"></i>Generate</button>
+                        <button class="btn btn-warning text-white fw-bold" type="button" onclick="window.print()"><i class="fas fa-print me-1"></i>Print</button>
+                    </div>
+                    <div class="col-lg-3 small">Item totals include gross sales, discounts, posted returns, and net sales for this date range.</div>
+                </div>
+            </section>
+            <div id="reportMessage" class="alert d-none" role="status"></div>
+            <section id="summaryCards" class="row g-3" aria-live="polite"></section>
+            <section class="report-section">
+                <h5 class="fw-bold mb-3">Item-Wise Net Sales</h5>
+                <div class="report-table-wrap">
+                    <table class="table table-sm table-striped report-table">
+                        <thead><tr><th>Item</th><th>Code</th><th>Category</th><th class="text-end">Gross</th><th class="text-end">Discount</th><th class="text-end">Net Sale</th><th class="text-end">Posted Returns</th><th class="text-end">Net After Returns</th><th class="text-end">Net Qty</th></tr></thead>
+                        <tbody id="itemRows"><tr><td colspan="9" class="text-center text-muted">Choose dates and generate the report.</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+    <script src="/js/pageAccess.js"></script>
+    <script src="/js/sidebar.js"></script>
+    <script src="/js/pos-sales-report.js"></script>
+</body>
+
+</html>

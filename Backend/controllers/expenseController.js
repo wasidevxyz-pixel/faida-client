@@ -2,6 +2,8 @@ const Expense = require('../models/Expense');
 const asyncHandler = require('../middleware/async');
 const ErrorResponse = require('../utils/errorResponse');
 const AuditLog = require('../models/AuditLog');
+const WHSale = require('../models/WHSale');
+const WHSaleReturn = require('../models/WHSaleReturn');
 
 // @desc    Get all expenses
 // @route   GET /api/v1/expenses
@@ -203,42 +205,43 @@ const getExpensesByCategory = asyncHandler(async (req, res, next) => {
 // @route   GET /api/v1/expenses/cash-in-hand
 // @access  Private
 const getCashInHand = asyncHandler(async (req, res, next) => {
-  try {
-    // Simple approach: get all expenses and sum manually
-    const expenses = await Expense.find({ paymentMode: 'cash' }).select('type amount');
+  const [expenses, cashSales, cashSaleReturns] = await Promise.all([
+    Expense.find({ paymentMode: 'cash' }).select('type amount'),
+    WHSale.aggregate([
+      { $match: { status: 'Posted', payMode: 'Cash', printSize: 'Thermal' } },
+      { $group: { _id: null, total: { $sum: '$netTotal' } } }
+    ]),
+    WHSaleReturn.aggregate([
+      { $match: { status: 'Posted', payMode: 'Cash', printSize: 'Thermal' } },
+      { $group: { _id: null, total: { $sum: '$netTotal' } } }
+    ])
+  ]);
 
-    let totalExpenses = 0;
-    let totalReceipts = 0;
+  let totalExpenses = 0;
+  let totalReceipts = 0;
 
-    expenses.forEach(exp => {
-      if (exp.type === 'receipt') {
-        totalReceipts += exp.amount || 0;
-      } else {
-        totalExpenses += exp.amount || 0;
-      }
-    });
+  expenses.forEach(exp => {
+    if (exp.type === 'receipt') {
+      totalReceipts += exp.amount || 0;
+    } else {
+      totalExpenses += exp.amount || 0;
+    }
+  });
 
-    const cashInHand = totalReceipts - totalExpenses;
+  const totalCashSales = cashSales[0]?.total || 0;
+  const totalCashSaleReturns = cashSaleReturns[0]?.total || 0;
+  const cashInHand = totalReceipts + totalCashSales - totalExpenses - totalCashSaleReturns;
 
-    res.status(200).json({
-      success: true,
-      data: {
-        amount: cashInHand,
-        totalExpenses: totalExpenses,
-        totalReceipts: totalReceipts
-      }
-    });
-  } catch (error) {
-    console.error('getCashInHand error:', error);
-    res.status(200).json({
-      success: true,
-      data: {
-        amount: 0,
-        totalExpenses: 0,
-        totalReceipts: 0
-      }
-    });
-  }
+  res.status(200).json({
+    success: true,
+    data: {
+      amount: cashInHand,
+      totalExpenses,
+      totalReceipts,
+      totalCashSales,
+      totalCashSaleReturns
+    }
+  });
 });
 
 module.exports = {

@@ -11,7 +11,7 @@ namespace BarcodePrintingApp
         public string Branch { get; set; } = "";
         public string SelectedPrinter { get; set; } = "";
         public string SelectedLabelSize { get; set; } = "38mm x 25mm (1.5\" x 1.0\") - Standard Tag (Matches Photo)";
-        public string CompanyHeader { get; set; } = "D Watson Pharmacy & Super Sto";
+        public string CompanyHeader { get; set; } = "HK COSMETICS & UG";
         public int LabelWidthMm { get; set; } = 38;
         public int LabelHeightMm { get; set; } = 25;
         public int TopOffsetMm { get; set; } = 0;

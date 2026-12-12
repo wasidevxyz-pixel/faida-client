@@ -989,13 +989,14 @@
 
         // Update headers
         const company = data.company || {};
-        if (byId('catReportCompanyName')) byId('catReportCompanyName').textContent = company.companyName || 'Pharmacy & Super Store';
+        if (byId('catReportCompanyName')) byId('catReportCompanyName').textContent = company.companyName || 'HK COSMETICS & UG';
         if (byId('catReportCompanyAddress')) byId('catReportCompanyAddress').textContent = company.address || 'Main Store';
+        if (byId('catReportLogoImg')) byId('catReportLogoImg').src = company.logo || '';
+        if (byId('catReportLogoImg')) byId('catReportLogoImg').style.display = company.logo ? 'block' : 'none';
         if (byId('catReportFromDateLabel')) byId('catReportFromDateLabel').textContent = data.fromDate || '--';
         if (byId('catReportToDateLabel')) byId('catReportToDateLabel').textContent = data.toDate || '--';
 
         if (company.logo) {
-          if (byId('catReportLogoImg')) byId('catReportLogoImg').src = company.logo;
           if (byId('catReportLogoWrap')) byId('catReportLogoWrap').classList.remove('d-none');
         } else {
           if (byId('catReportLogoWrap')) byId('catReportLogoWrap').classList.add('d-none');
@@ -1111,7 +1112,7 @@
           <div class="header-container">
             ${company.logo ? `<div style="margin-bottom: 6px;"><img src="${company.logo}" style="max-height: 55px; max-width: 180px; object-fit: contain;" alt="Logo"></div>` : ''}
             <div class="title">Category Wise Net Sales</div>
-            <div class="company">${company.companyName || 'D Watson Pharmacy & Super Store'}</div>
+            <div class="company">${company.companyName || 'HK COSMETICS & UG'}</div>
             <div class="address">${company.address || 'Main Double Road, PWD Islamabad'}</div>
             <div class="date-strip">
               <div>From Date: &nbsp; ${data.fromDate}</div>
@@ -1593,6 +1594,16 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      apiRequest('/api/v1/settings/company-info', { cache: 'no-store' })
+        .then((result) => {
+          const logo = byId('posCompanyLogo');
+          if (!logo) return;
+          const company = result.data || {};
+          logo.src = company.logo || '';
+          logo.style.display = company.logo ? 'block' : 'none';
+        })
+        .catch((error) => console.error('Failed to load POS company logo:', error));
+
       try {
         const savedHeldSales = JSON.parse(localStorage.getItem('hk-pos-held-sales') || '[]');
         state.heldSales = Array.isArray(savedHeldSales) ? savedHeldSales : [];

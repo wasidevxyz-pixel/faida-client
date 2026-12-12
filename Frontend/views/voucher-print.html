@@ -293,7 +293,7 @@
                 const companyData = await companyRes.json();
                 if (companyData.success) {
                     const c = companyData.data;
-                    document.getElementById('cName').textContent = c.companyName || 'BAS SOFTWARE';
+                    document.getElementById('cName').textContent = c.companyName || 'HK COSMETICS & UG';
                     document.getElementById('cSlogan').textContent = c.slogan || 'The Professional Solution';
                     document.getElementById('cDetails').innerHTML = `
                         ${c.address || ''}<br>

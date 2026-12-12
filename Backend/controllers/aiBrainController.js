@@ -93,7 +93,7 @@ exports.chat = async (req, res) => {
     const suggestedAction = data.action;
     data.action = await resolveReadOnlyAction(req, suggestedAction, data);
     if (suggestedAction && !data.action && suggestedAction.type !== 'business_summary') {
-      data.answer = 'That ERP action is not available through D.WATSON.';
+      data.answer = 'That ERP action is not available through HK COSMETICS & UG.';
       data._policyDenied = true;
     }
     const requestedAction = data.action;

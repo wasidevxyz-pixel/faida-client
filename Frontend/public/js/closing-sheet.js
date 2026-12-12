@@ -1265,7 +1265,7 @@ function printSheet(type) {
         // Populate Print Header
         const branch = document.getElementById('branch').value || 'All Branches';
         const date = document.getElementById('date').value;
-        const companyName = "BAS SOFTWARE"; // Could be dynamic if needed
+        const companyName = "HK COSMETICS & UG";
 
         document.getElementById('print-branch-name').textContent = branch;
         document.getElementById('print-date').textContent = date;

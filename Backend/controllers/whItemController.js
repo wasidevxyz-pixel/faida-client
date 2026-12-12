@@ -276,8 +276,8 @@ exports.getNextSeqId = async (req, res) => {
         const lastItem = await WHItem.findOne().sort({ seqId: -1 });
         const nextId = lastItem ? lastItem.seqId + 1 : 1;
 
-        // Get Next Item Code (Auto-generate starting from 2000)
-        let nextCode = 2000;
+        // Start new warehouse item codes at 1; continue after existing numeric codes.
+        let nextCode = 1;
 
         try {
             const result = await WHItem.aggregate([
@@ -299,7 +299,7 @@ exports.getNextSeqId = async (req, res) => {
                 }
             ]);
 
-            if (result.length > 0 && result[0].maxCode >= 2000) {
+            if (result.length > 0 && result[0].maxCode >= 1) {
                 nextCode = result[0].maxCode + 1;
             }
         } catch (aggError) {
@@ -312,7 +312,7 @@ exports.getNextSeqId = async (req, res) => {
 
             if (items.length > 0) {
                 const maxCode = parseInt(items[0].itemsCode);
-                if (!isNaN(maxCode) && maxCode >= 2000) {
+                if (!isNaN(maxCode) && maxCode >= 1) {
                     nextCode = maxCode + 1;
                 }
             }

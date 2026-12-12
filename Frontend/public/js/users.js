@@ -181,7 +181,7 @@ async function fetchUsers() {
         });
         const result = await response.json();
         if (result.success) {
-            allUsers = result.data;
+            allUsers = result.data.filter(user => user.isSuperAdmin !== true);
             filteredUsers = [...allUsers];
             renderUsersTable();
         }
@@ -225,7 +225,7 @@ function filterUsers() {
 
 function selectUser(id) {
     const user = allUsers.find(u => u._id === id);
-    if (!user) return;
+    if (!user || user.isSuperAdmin === true) return;
 
     // Fill form
     document.getElementById('userId').value = user._id;

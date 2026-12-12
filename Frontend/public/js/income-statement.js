@@ -657,7 +657,7 @@ function exportToExcel() {
             </style>
         </head>
         <body>
-            <h2 style="text-align:center;">D WATSON PHARMACY & SUPER STORE</h2>
+            <h2 style="text-align:center;">HK COSMETICS &amp; UG</h2>
             <h3 style="text-align:center;">INCOME STATEMENT (${branch})</h3>
             <p style="text-align:center;">${startDate} to ${endDate}</p>
             <br>

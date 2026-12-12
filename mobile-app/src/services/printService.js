@@ -3,7 +3,6 @@ import * as Sharing from 'expo-sharing';
 import { Alert, Linking } from 'react-native';
 import api, { getAuthToken } from './api';
 import { STAMP_BANK_DATA_URI, STAMP_ADVANCE_DATA_URI, STAMP_CASH_DATA_URI } from './payrollStamps';
-import { DWATSON_LOGO_BASE64 } from './dwatsonLogo';
 
 const getBaseStyles = () => `
   <style>
@@ -2093,7 +2092,7 @@ export async function printGenericSalaryReport(reportConfig, isPreview = false) 
         </head>
         <body>
           <div class="header-container">
-            <div class="company-title">D.WATSON GROUP OF PHARMACIES &amp; SUPERSTORES</div>
+            <img src="https://hkcosmetics.xyz/img/hk-cosmetics-logo.jpeg" class="company-logo" alt="HK COSMETICS &amp; UG" />
             <div class="report-subtitle">${title}</div>
             <div style="font-size: 11px; color: #64748b; margin-top: 2px;">${subtitle}</div>
           </div>
@@ -2968,7 +2967,7 @@ export function generateWHSaleInvoiceHTML(sale) {
       <!-- HEADER -->
       <div class="header-section">
         <div style="width: 32%;">
-          <img src="${DWATSON_LOGO_BASE64}" class="company-logo" alt="D.Watson Logo" />
+          <img src="https://hkcosmetics.xyz/img/hk-cosmetics-logo.jpeg" class="company-logo" alt="HK COSMETICS &amp; UG" />
         </div>
 
         <div style="flex: 1; text-align: center; align-self: center;">
@@ -2987,7 +2986,7 @@ export function generateWHSaleInvoiceHTML(sale) {
       <div class="details-grid">
         <div class="info-card">
           <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: #000; margin-bottom: 3px;">FROM: COMPANY DETAILS</div>
-          <div style="font-size: 13px; font-weight: 800; color: #000; margin-bottom: 2px;">D.Watson</div>
+          <div style="font-size: 13px; font-weight: 800; color: #000; margin-bottom: 2px;">HK COSMETICS &amp; UG</div>
           <div style="font-size: 10px; line-height: 1.35; color: #000;">
             -<br>
             Phone: 051-8438111 | Email:<br>
@@ -3165,7 +3164,7 @@ export function generateWHPurchaseInvoiceHTML(purchase) {
       </head>
       <body>
         <div class="header">
-          <h1 class="brand">D.WATSON GROUP • BAS WAREHOUSE</h1>
+          <h1 class="brand">HK COSMETICS &amp; UG</h1>
           <div class="subtitle">Purchase Receiving / Inward Voucher</div>
         </div>
 
